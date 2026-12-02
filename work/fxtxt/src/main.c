@@ -4365,9 +4365,10 @@ static void draw_keyboard(void)
 		box_lab[i] = 0;
 	int pinyin = (kb_page == PAGE_PINYIN);
 	int punct = (kb_page == PAGE_PUNCT);
-	if (punct) {
-		box_lab[0] = "\xBB\xBB\xD2\xB3";	/* 换页 */
-		box_lab[5] = "\xCD\xEA\xB3\xC9";	/* 完成 */
+	if (punct || !pinyin) {
+		/* the symbol and letter pages keep only a hint: F6 is not 完成
+		   here, EXE already inserts and EXIT closes the page */
+		ui_no_cups = 1;
 	} else if (pinyin) {
 		ui_no_cups = 1;
 		if (kb_target == 2 || kb_target == 3) {
@@ -4381,9 +4382,6 @@ static void draw_keyboard(void)
 			draw_ui(2, STATUS_Y - 9,
 			        "\xA1\xFB\xA1\xFA \xD1\xA1\xD7\xD6  EXE \xC9\xCF\xC6\xC1", 0);
 		}
-	} else {
-		box_lab[0] = "\xBB\xBB\xD2\xB3";
-		box_lab[5] = "\xCD\xEA\xB3\xC9";
 	}
 	if (kb_target == 2 || kb_target == 3) {
 		ui_title(kb_target == 2 ? "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA" : "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA");
@@ -4392,6 +4390,11 @@ static void draw_keyboard(void)
 		ui_title(punct ? "\xB1\xEA\xB5\xE3\xB7\xFB\xBA\xC5"
 		               : pinyin ? (kb_target == 1 ? "\xC6\xB4\xD2\xF4\xCB\xD1\xCB\xF7" : "\xC6\xB4\xD2\xF4\xCA\xE4\xC8\xEB")
 		                        : (kb_target == 1 ? "\xCB\xD1\xCB\xF7\xCE\xC4\xD7\xD6" : "\xB2\xE5\xC8\xEB\xD7\xD6\xB7\xFB"));
+	}
+
+	if (!pinyin && kb_target != 2 && kb_target != 3) {
+		const char *h = "\x46\x31\x20\xBB\xBB\xD2\xB3\x20\x20\x45\x58\x45\x20\xCA\xE4\xC8\xEB";
+		draw_ui(2, STATUS_Y, h, 0);
 	}
 
 	int grid_y;
