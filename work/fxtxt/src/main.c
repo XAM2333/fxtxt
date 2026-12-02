@@ -4807,6 +4807,23 @@ static int ime_save(void)
 	unsigned char b[IME_ALLOC];
 	char name[40];
 	int ci = 0, pi = 0, vol = 0, ok = 0;
+	static unsigned last_hash;
+	unsigned hash = 2166136261u;
+
+	/* nothing to store: do not touch the volume at all */
+	if (set_char_n == 0 && set_phr_n == 0) {
+		last_hash = 0;
+		return 0;
+	}
+	/* same content as the last save? then there is no reason to write either */
+	for (int i = 0; i < set_char_n; i++)
+		hash = (hash ^ set_chars[i]) * 16777619u;
+	for (int i = 0; i < set_phr_n; i++)
+		for (int j = 0; j < set_phr_len[i]; j++)
+			hash = (hash ^ set_phrs[i][j]) * 16777619u;
+	hash = (hash ^ (unsigned)set_phr_n) ^ ((unsigned)set_char_n << 8);
+	if (hash == last_hash)
+		return 0;
 
 	do {
 		int n = 4;
@@ -4849,8 +4866,10 @@ static int ime_save(void)
 			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
 		}
 		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
-		if (ok)
+		if (ok) {
+			last_hash = hash;
 			return ok;
+		}
 	} while (ci < set_char_n || pi < set_phr_n);
 
 	return ok;
