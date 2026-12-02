@@ -4863,7 +4863,7 @@ static int ime_save(void)
 				snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
 			snprintf(name, sizeof name, "%s", ime_name);
 		} else {
-			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
+			snprintf(name, sizeof name, "FXTXT.IME-%d", vol);
 		}
 		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
 		if (ok) {
@@ -4953,8 +4953,12 @@ static void ime_load(void)
 		if (vol == 1)
 			snprintf(name, sizeof name, "%s", ime_name);
 		else
-			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
+			snprintf(name, sizeof name, "FXTXT.IME-%d", vol);
 		n = txt_load(name, (char *)b, sizeof b);
+		if (n <= 0 && vol > 1) {
+			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
+			n = txt_load(name, (char *)b, sizeof b);
+		}
 		if (n <= 0)
 			break;
 		if (n >= 8 && !memcmp(b, IME_MAGIC, 4))

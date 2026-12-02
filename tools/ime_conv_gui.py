@@ -274,7 +274,7 @@ class App:
     def save_bin(self):
         p = filedialog.asksaveasfilename(
             title="保存为二进制字词库", defaultextension="",
-            initialfile="FXTXT.IME_1",
+            initialfile="FXTXT.IME-1",
             filetypes=[("计算器字词库", "*.IME_*"), ("所有文件", "*.*")])
         if p:
             self._save(p, binary=True)

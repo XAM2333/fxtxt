@@ -2,14 +2,14 @@
 """Convert the FXTXT word list between the plain text form and the binary
 form the calculator stores.
 
-    python tools/ime_conv.py to-bin  words.txt FXTXT.IME_1
-    python tools/ime_conv.py to-text FXTXT.IME_1 words.txt
+    python tools/ime_conv.py to-bin  words.txt FXTXT.IME-1
+    python tools/ime_conv.py to-text FXTXT.IME-1 words.txt
 
 There is a GUI for the same job: tools/ime_conv_gui.py
 
 The binary file is what the add-in writes; the text file is for editing on a
-PC.  Any file matching ``*.IME_*`` in ``\\fls0`` is picked up, so the suffix
-after the underscore is free (``FXTXT.IME_1``, ``FXTXT.IME_mine`` ...).
+PC.  Any file matching ``*.IME-*`` in ``\\fls0`` is picked up, so the suffix
+after the underscore is free (``FXTXT.IME-1``, ``FXTXT.IME_mine`` ...).
 
 Text form
 
