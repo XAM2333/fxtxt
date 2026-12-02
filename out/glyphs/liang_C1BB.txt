@@ -1,0 +1,16 @@
+粱   GB2312 C1BB   index 3034   byte offset 148786
+
+hex   0xBC, 0x14, 0x96, 0x2C, 0xFE, 0x38, 0xD6, 0x00
+
+        (row 0 is the top pixel row, MSB is the leftmost pixel)
+row 0   #.####..
+row 1   ...#.#..
+row 2   #..#.##.
+row 3   ..#.##..
+row 4   #######.
+row 5   ..###...
+row 6   ##.#.##.
+row 7   ........
+
+write it back with:
+    python tools\glyph_set.py 粱 BC 14 96 2C FE 38 D6 00
