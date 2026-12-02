@@ -4609,7 +4609,9 @@ static int gb_cells(char const *s, uint16_t *out, int cap)
 #define IME_PAT  "*.IME_*"	/* any suffix after the underscore */
 #define IME_MAGIC "FIM1"
 #define CFG_ALLOC 32		/* a few dozen bytes is all the settings need */
-#define IME_ALLOC 512		/* binary word list: 4+1+48 + 8*(1+24) = 253 max */
+#define IME_ALLOC 512		/* parse buffer for one volume */
+#define IME_VOL_BYTES 60	/* payload per volume: a file stays tiny */
+#define IME_VOL_ALLOC 64	/* file allocation, so each volume is ~64 B */
 
 static int txt_fc(uint16_t *fc, int cap, char const *name)
 {
@@ -4798,36 +4800,60 @@ static void cell_to_gb(uint16_t cell, char *out)
 
 static int ime_save(void)
 {
-	/* FIM1 | nchars | u16[nchars] | nwords | (u8 n | u16[n]) * nwords
-	   little endian display cells: keeps the 24+8 entry lists in ~250 B */
+	/* One volume per group of entries: FIM1 | nchars | u16[nchars] |
+	   nwords | (u8 n | u16[n]) * nwords.  A volume is only ~64 bytes, so a
+	   full list spills into FXTXT.IME_2, .IME_3 ... instead of dropping
+	   entries. */
 	unsigned char b[IME_ALLOC];
-	int n = 0;
+	char name[40];
+	int ci = 0, pi = 0, vol = 0, ok = 0;
 
-	memcpy(b, IME_MAGIC, 4);
-	n = 4;
-	b[n++] = (unsigned char)set_char_n;
-	for (int i = 0; i < set_char_n; i++) {
-		b[n++] = (unsigned char)(set_chars[i] & 0xFF);
-		b[n++] = (unsigned char)(set_chars[i] >> 8);
-	}
-	b[n++] = (unsigned char)set_phr_n;
-	for (int i = 0; i < set_phr_n; i++) {
-		int k = set_phr_len[i];
-		if (k < 0)
-			k = 0;
-		if (k > SET_PHR_LEN)
-			k = SET_PHR_LEN;
-		b[n++] = (unsigned char)k;
-		for (int j = 0; j < k; j++) {
-			b[n++] = (unsigned char)(set_phrs[i][j] & 0xFF);
-			b[n++] = (unsigned char)(set_phrs[i][j] >> 8);
+	do {
+		int n = 4;
+		int slot, ph, cn = 0, pn = 0;
+
+		memcpy(b, IME_MAGIC, 4);
+		slot = n++;
+		while (ci < set_char_n && n + 2 <= IME_VOL_BYTES) {
+			b[n++] = (unsigned char)(set_chars[ci] & 0xFF);
+			b[n++] = (unsigned char)(set_chars[ci] >> 8);
+			ci++;
+			cn++;
 		}
-	}
-	/* rewrite the file the name was picked for, so a name chosen on a PC
-	   survives; create FXTXT.IME_1 only when there was none */
-	if (!ime_name[0])
-		snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
-	return txt_save(ime_name, (char const *)b, n, IME_ALLOC);
+		b[slot] = (unsigned char)cn;
+		ph = n++;
+		while (pi < set_phr_n) {
+			int k = set_phr_len[pi];
+			if (k < 0)
+				k = 0;
+			if (k > SET_PHR_LEN)
+				k = SET_PHR_LEN;
+			if (n + 1 + 2 * k > IME_VOL_BYTES)
+				break;
+			b[n++] = (unsigned char)k;
+			for (int j = 0; j < k; j++) {
+				b[n++] = (unsigned char)(set_phrs[pi][j] & 0xFF);
+				b[n++] = (unsigned char)(set_phrs[pi][j] >> 8);
+			}
+			pi++;
+			pn++;
+		}
+		b[ph] = (unsigned char)pn;
+
+		vol++;
+		if (vol == 1) {
+			if (!ime_name[0])
+				snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
+			snprintf(name, sizeof name, "%s", ime_name);
+		} else {
+			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
+		}
+		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
+		if (ok)
+			return ok;
+	} while (ci < set_char_n || pi < set_phr_n);
+
+	return ok;
 }
 
 static void ime_load_text(char *b)
@@ -4897,21 +4923,28 @@ static void ime_load_bin(unsigned char const *b, int n)
 static void ime_load(void)
 {
 	unsigned char b[IME_ALLOC];
-	int n;
+	char name[40];
 
 	if (!ime_name[0] && ime_find(ime_name, sizeof ime_name) < 0)
 		snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
-	n = txt_load(ime_name, (char *)b, sizeof b);
-	if (n <= 0) {
-		py_cache_lists();
-		return;
+
+	for (int vol = 1; vol <= 8; vol++) {
+		int n;
+
+		if (vol == 1)
+			snprintf(name, sizeof name, "%s", ime_name);
+		else
+			snprintf(name, sizeof name, "FXTXT.IME_%d", vol);
+		n = txt_load(name, (char *)b, sizeof b);
+		if (n <= 0)
+			break;
+		if (n >= 8 && !memcmp(b, IME_MAGIC, 4))
+			ime_load_bin(b, n);
+		else
+			ime_load_text((char *)b);	/* plain text still works */
+		if (set_char_n >= SET_CHAR_MAX && set_phr_n >= SET_PHR_MAX)
+			break;
 	}
-	if (n >= 8 && !memcmp(b, IME_MAGIC, 4)) {
-		ime_load_bin(b, n);
-		py_cache_lists();
-		return;
-	}
-	ime_load_text((char *)b);	/* plain text still works */
 	py_cache_lists();
 }
 
