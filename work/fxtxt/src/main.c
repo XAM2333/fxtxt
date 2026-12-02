@@ -4605,7 +4605,7 @@ static int gb_cells(char const *s, uint16_t *out, int cap)
    yet, because recreating files in \fls0 has dropped the add-in list here. */
 
 #define CFG_FILE "FXTXT.CFG"
-#define IME_FILE "FXTXT.IMEN1"	/* created when no *.IME_* exists yet */
+#define IME_FILE "FXTXT.IME1"	/* created when no *.IME_* exists yet */
 #define IME_PAT  "*.IME_*"	/* any suffix after the underscore */
 #define IME_MAGIC "FIM1"
 #define CFG_ALLOC 32		/* a few dozen bytes is all the settings need */
@@ -4863,7 +4863,7 @@ static int ime_save(void)
 				snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
 			snprintf(name, sizeof name, "%s", ime_name);
 		} else {
-			snprintf(name, sizeof name, "FXTXT.IMEN%d", vol);
+			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
 		}
 		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
 		if (ok) {
@@ -4953,10 +4953,10 @@ static void ime_load(void)
 		if (vol == 1)
 			snprintf(name, sizeof name, "%s", ime_name);
 		else
-			snprintf(name, sizeof name, "FXTXT.IMEN%d", vol);
+			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
 		n = txt_load(name, (char *)b, sizeof b);
 		if (n <= 0 && vol > 1) {
-			snprintf(name, sizeof name, "FXTXT.IMEN%d", vol);
+			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
 			n = txt_load(name, (char *)b, sizeof b);
 		}
 		if (n <= 0)
