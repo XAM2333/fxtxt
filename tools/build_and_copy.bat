@@ -18,12 +18,12 @@ if errorlevel 1 goto fail
 copy /Y "%PROJ%\out\artifacts\addin.g1a" "%OUT%\FXTXT.G1A" >nul
 if errorlevel 1 goto fail
 
-if exist G:\FXTXT.G1A (
+if exist G:\ (
   copy /Y "%OUT%\FXTXT.G1A" "G:\FXTXT.G1A" >nul
   echo [build] copied to G:\FXTXT.G1A
   goto done
 )
-if exist H:\FXTXT.G1A (
+if exist H:\ (
   copy /Y "%OUT%\FXTXT.G1A" "H:\FXTXT.G1A" >nul
   echo [build] copied to H:\FXTXT.G1A
   goto done
