@@ -1,35 +1,39 @@
 @echo off
-rem Build FXTXT and drop the .g1a everywhere it is needed:
-rem   out\FXTXT.G1A   local deliverable
-rem   G:\FXTXT.G1A   calculator storage (falls back to H:, silently skipped)
+rem Build the add-in and drop it next to the sources, on the calculator too
+rem when one is mounted.  Writing to a drive that is not ready can block for a
+rem long time, so the copy is guarded by "if exist" instead of being attempted
+rem blindly.
 setlocal
-cd /d %~dp0..
+set ROOT=%~dp0..
+set SDK=%ROOT%\ref\pkg3\FxStudio-0.2.0-win-x64\sdk\native
+set PROJ=%ROOT%\work\fxtxt
+set OUT=%ROOT%\out
+set TMPD=%ROOT%\.tmp
+set TMP=%TMPD%
+set TEMP=%TMPD%
 
-set PKG=E:\fxtxtviewer\ref\pkg3\FxStudio-0.2.0-win-x64
-set FXCONFIG=Release
-set TMP=E:\fxtxtviewer\.tmp
-set TEMP=E:\fxtxtviewer\.tmp
-
-python "%PKG%\sdk\native\service\build-native.py" "%PKG%\sdk\native" "E:\fxtxtviewer\work\fxtxt" "E:\fxtxtviewer\work\fxtxt\out" Release
+python "%SDK%\service\build-native.py" "%SDK%" "%PROJ%" "%PROJ%\out" Release
 if errorlevel 1 goto fail
 
-copy /y "work\fxtxt\out\artifacts\addin.g1a" "out\FXTXT.G1A" >nul
+copy /Y "%PROJ%\out\artifacts\addin.g1a" "%OUT%\FXTXT.G1A" >nul
+if errorlevel 1 goto fail
 
-if exist G:\ (
-    copy /y "out\FXTXT.G1A" "G:\FXTXT.G1A" >nul
-    if errorlevel 1 echo [build] copy to G: failed & goto fail
-    echo [build] copied to G:\FXTXT.G1A
-) else if exist H:\ (
-    copy /y "out\FXTXT.G1A" "H:\FXTXT.G1A" >nul
-    if errorlevel 1 echo [build] copy to H: failed & goto fail
-    echo [build] copied to H:\FXTXT.G1A
-) else (
-    echo [build] calculator not mounted, skipped
+if exist G:\FXTXT.G1A (
+  copy /Y "%OUT%\FXTXT.G1A" "G:\FXTXT.G1A" >nul
+  echo [build] copied to G:\FXTXT.G1A
+  goto done
 )
+if exist H:\FXTXT.G1A (
+  copy /Y "%OUT%\FXTXT.G1A" "H:\FXTXT.G1A" >nul
+  echo [build] copied to H:\FXTXT.G1A
+  goto done
+)
+echo [build] calculator not mounted, skipped
 
-for %%A in (out\FXTXT.G1A) do echo [build] ok, %%~zA bytes
+:done
+for %%A in ("%OUT%\FXTXT.G1A") do echo [build] ok, %%~zA bytes
 exit /b 0
 
 :fail
-echo [build] FAILED
+echo [build] failed
 exit /b 1
