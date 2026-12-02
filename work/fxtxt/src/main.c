@@ -493,12 +493,13 @@ static int help_page;	/* which help page is shown, 0..3 */
 /* hollow right arrow for the page-toggle cup: base 7 px, height 5 px */
 static void draw_next_icon(int x, int y)
 {
+	/* a hollow triangle: 6 px wide, 7 px tall, 1 px outline */
+	static const signed char upper[5] = { 0, 1, 2, 2, 3 };
 	for (int r = 0; r < 7; r++)
-		ink(x, y + r);		/* the base, 7 px tall */
-	for (int k = 1; k <= 4; k++) {
-		int d = (3 * k + 2) / 4;	/* the two edges meet at the tip */
-		ink(x + k, y + d);
-		ink(x + k, y + 6 - d);
+		ink(x, y + r);			/* the base */
+	for (int k = 0; k < 5; k++) {
+		ink(x + 1 + k, y + upper[k]);
+		ink(x + 1 + k, y + 6 - upper[k]);
 	}
 }
 
@@ -3083,15 +3084,18 @@ static void draw_list(void)
    functions.  Here the label and the action of a key are the same row entry,
    so they cannot disagree any more. */
 
-enum { FS_READ = 0, FS_HIT, FS_EDIT1, FS_EDIT2, FS_EDIT3, FS_N };
+enum { FS_READ = 0, FS_HIT, FS_EDIT1, FS_EDIT2, FS_EDIT3, FS_SEL, FS_N };
 
 enum {
 	A_NONE = 0,
 	A_EDIT, A_FIND, A_BOOK, A_HELP,			/* reading page */
 	A_HIT_PREV, A_HIT_NEXT, A_HIT_QUERY, A_HIT_CLOSE,	/* result list */
 	A_SAVE, A_LEAVE, A_CAPS, A_PUNCT, A_CN, A_PAGE, A_UNDO, A_GOTO,
-	A_SET, A_REDO, A_MARK, A_PASTE
+	A_SET, A_REDO, A_MARK, A_PASTE, A_COPY, A_CUT, A_SEL_EXIT
 };
+
+static int sel_mode;			/* 1 while the 框选 bar is up */
+static int sel_page;			/* the page to restore on the way out */
 
 static unsigned char const fk_act[FS_N][6] = {
 	{ A_EDIT,     A_FIND,     A_NONE,      A_GOTO,  A_BOOK,      A_SET },
@@ -3099,6 +3103,7 @@ static unsigned char const fk_act[FS_N][6] = {
 	{ A_SAVE,     A_LEAVE,    A_CAPS,      A_PUNCT, A_CN,        A_PAGE },
 	{ A_UNDO,     A_REDO,     A_MARK,      A_PASTE, A_HELP,      A_PAGE },
 	{ A_SET,      A_FIND,     A_GOTO,      A_NONE,  A_NONE,      A_PAGE },
+	{ A_COPY,     A_CUT,      A_NONE,      A_NONE,  A_NONE,      A_SEL_EXIT },
 };
 
 static char const *fk_lab[FS_N][6] = {
@@ -3106,11 +3111,14 @@ static char const *fk_lab[FS_N][6] = {
 	{ "\xC9\xCF\xCC\xF5", "\xCF\xC2\xCC\xF5", "\xD4\xD9\xB2\xE9", 0, "\xCD\xCB\xB3\xF6", "\xB0\xEF\xD6\xFA" },
 	{ "\xB1\xA3\xB4\xE6", "\xCD\xCB\xB3\xF6", "\xB4\xF3\xD0\xB4", "\xB1\xEA\xB5\xE3", "\xD6\xD0\xD3\xA2", "\xB7\xAD\xD2\xB3" },
 	{ "\xB3\xB7\xCF\xFA", "\xD6\xD8\xD7\xF6", "\xBF\xF2\xD1\xA1", "\xD5\xB3\xCC\xF9", "\xB0\xEF\xD6\xFA", "\xB7\xAD\xD2\xB3" },
-	{ "\xC9\xE8\xD6\xC3", "\xB2\xE9\xD5\xD2", "\xCC\xF8\xD7\xAA", 0, 0, "\xB7\xAD\xD2\xB3" },
+	{ "\xC9\xE8\xD6\xC3", "\xB2\xE9\xD5\xD2", "\xCC\xF8\xD7\xAA", 0, 0, 0 },
+	{ "\xB8\xB4\xD6\xC6", "\xBC\xF4\xC7\xD0", 0, 0, 0, "\xCD\xCB\xB3\xF6" },
 };
 
 static int fk_state(void)
 {
+	if (sel_mode)
+		return FS_SEL;
 	if (!edit_mode)
 		return search_n > 0 ? FS_HIT : FS_READ;
 	if (fbar_page == 2)
@@ -3169,10 +3177,12 @@ static int page_total(void)
 	return (rr + rows() - 1) / rows();
 }
 
-#define SEL_MAX 64
 
 static int sel_anchor = -1;	/* -1: nothing marked */
-static uint16_t sel_buf[SEL_MAX];
+#define CLIP_MAX 56
+static uint16_t clip_buf[CLIP_MAX];	/* one clipboard, every document */
+static int clip_n;
+
 
 static void draw_view(void)
 {
@@ -3239,12 +3249,13 @@ static void draw_view(void)
 		int st = fk_state();
 		for (int i = 0; i < 6; i++)
 			box_lab[i] = fk_lab[st][i];
-		if (st == FS_EDIT1 || st == FS_EDIT2)
+		if (st == FS_EDIT1 || st == FS_EDIT2 || st == FS_EDIT3)
 			box_lab[5] = NULL;	/* the cup shows the arrow instead */
 	}
 
 	int caret_x = -1, caret_y = -1;
-	int next_icon = (fk_state() == FS_EDIT1 || fk_state() == FS_EDIT2);
+	int next_icon = (fk_state() == FS_EDIT1 || fk_state() == FS_EDIT2 ||
+	                 fk_state() == FS_EDIT3);
 	int r = rows(), y = CONTENT_Y, row = view_top;
 	for (int i = 0; i < r && row < rows_total; i++, row++) {
 		int p = row_start(row);
@@ -3971,53 +3982,98 @@ static char kb_char(int row, int col)
 
 static void set_saved(int rc);
 
-static void sel_mark(void)
+static void sel_begin(void)
 {
+	if (!sel_mode) {
+		sel_mode = 1;
+		sel_page = fbar_page;
+	}
 	sel_anchor = line_start(cur_line) + cur_col;
-	set_saved(0);
-	snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xB1\xEA\xBC\xC7 ", sel_anchor);
+	status_msg[0] = 0;
 }
+
+static void sel_exit(void)
+{
+	sel_mode = 0;
+	sel_anchor = -1;
+	fbar_page = sel_page;
+	status_msg[0] = 0;
+}
+
+static void sel_range(int *a, int *c)
+{
+	int b = line_start(cur_line) + cur_col;
+	*a = sel_anchor;
+	*c = b;
+	if (*a > *c) {
+		int s = *a;
+		*a = *c;
+		*c = s;
+	}
+}
+
+static void sel_copy(int cut)
+{
+	int a, c, n;
+
+	if (sel_anchor < 0) {
+		snprintf(status_msg, sizeof status_msg, "%s", "\xCF\xC8\xBF\xF2\xD1\xA1");
+		return;
+	}
+	sel_range(&a, &c);
+	n = c - a;
+	if (n <= 0) {
+		snprintf(status_msg, sizeof status_msg, "%s", "\xCE\xB4\xD1\xA1\xD6\xD0");
+		return;
+	}
+	if (n > CLIP_MAX)
+		n = CLIP_MAX;
+	for (int i = 0; i < n; i++)
+		clip_buf[i] = cells[a + i];
+	clip_n = n;
+	if (cut) {
+		memmove(cells + a, cells + a + n,
+		        sizeof(uint16_t) * (size_t)(ncell - (a + n)));
+		ncell -= n;
+		undo_clear();
+		dirty = 1;
+		sel_anchor = a;
+		cur_line = offset_to_line(a);
+		cur_col = a - line_start(cur_line);
+		snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xBC\xF4\xC7\xD0 ", clip_n);
+	} else {
+		snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xB8\xB4\xD6\xC6 ", clip_n);
+	}
+}
+
+
 
 static void sel_paste(void)
 {
-	int a = sel_anchor;
 	int c = line_start(cur_line) + cur_col;
-	int n;
+	int n = clip_n;
 
-	if (a < 0) {
-		snprintf(status_msg, sizeof status_msg, "\xCF\xC8\xBF\xF2\xD1\xA1");
-		return;
-	}
-	if (a > c) {
-		int t = a;
-		a = c;
-		c = t;
-	}
-	n = c - a;
 	if (n <= 0) {
-		sel_anchor = -1;
+		snprintf(status_msg, sizeof status_msg, "%s", "\xBC\xF4\xCC\xF9\xB0\xE5\xBF\xD5");
 		return;
 	}
-	if (n > SEL_MAX)
-		n = SEL_MAX;
-	for (int i = 0; i < n; i++)
-		sel_buf[i] = cells[a + i];
-	for (int i = n - 1; i >= 0; i--) {
-		/* insert back to front so the offsets stay valid */
-		if (c + i < text_max && ncell < text_max) {
-			memmove(cells + c + i + 1, cells + c + i,
-			        sizeof(uint16_t) * (size_t)(ncell - (c + i)));
-			cells[c + i] = sel_buf[i];
-			ncell++;
-		}
+	while (c + n > text_max)		/* never run past the buffer */
+		n--;
+	if (n <= 0) {
+		snprintf(status_msg, sizeof status_msg, "%s", "\xD2\xD1\xC2\xFA");
+		return;
 	}
+	memmove(cells + c + n, cells + c,
+	        sizeof(uint16_t) * (size_t)(ncell - c));
+	memcpy(cells + c, clip_buf, sizeof(uint16_t) * (size_t)n);
+	ncell += n;
 	undo_clear();
-	sel_anchor = -1;
 	dirty = 1;
 	cur_line = offset_to_line(c + n);
 	cur_col = (c + n) - line_start(cur_line);
-	set_saved(0);
+	snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xD5\xB3\xCC\xF9 ", n);
 }
+
 
 /*=== undo =================================================================*/
 
@@ -4904,6 +4960,12 @@ static void set_phrase_commit(void)
 			phr_buf_n = 0;
 			return;
 		}
+	}
+	if (phr_buf_n > 0 && set_phr_n >= SET_PHR_MAX) {
+		snprintf(status_msg, sizeof status_msg, "%s",
+		         "\xB4\xCA\xD7\xE9\xD2\xD1\xC2\xFA");
+		phr_buf_n = 0;
+		return;
 	}
 	if (phr_buf_n > 0 && set_phr_n < SET_PHR_MAX) {
 		for (int i = 0; i < phr_buf_n; i++)
@@ -5912,10 +5974,19 @@ static void handle_view_key(key_event_t ev)
 			redo_apply();
 			return;
 		case A_MARK:
-			sel_mark();
+			sel_begin();
 			return;
 		case A_PASTE:
 			sel_paste();
+			return;
+		case A_COPY:
+			sel_copy(0);
+			return;
+		case A_CUT:
+			sel_copy(1);
+			return;
+		case A_SEL_EXIT:
+			sel_exit();
 			return;
 		case A_UNDO:
 			undo_apply();
@@ -5947,7 +6018,7 @@ static void handle_view_key(key_event_t ev)
 		}
 		if (!c && !ev.alpha && ev.shift) {
 			switch (ev.key) {
-			case KEY_8: sel_mark(); return;
+			case KEY_8: sel_begin(); return;
 			case KEY_9: sel_paste(); return;
 			case KEY_MUL: c = '{'; break;
 			case KEY_DIV: c = '}'; break;
@@ -6514,11 +6585,13 @@ static void handle_list_key(key_event_t ev)
 		name_rename = 0;
 		gint_world_switch(GINT_CALL(name_default));
 		name_pos = name_len;	/* the caret waits after the default name */
+	status_msg[0] = 0;	/* a stale size must not follow */
 		mode = MODE_NAME;
 		return;
 	case KEY_F2:
 		gint_world_switch(GINT_CALL(name_begin_rename));
 		if (name_rename)
+	status_msg[0] = 0;	/* a stale size must not follow */
 			mode = MODE_NAME;
 		return;
 	case KEY_F3:
