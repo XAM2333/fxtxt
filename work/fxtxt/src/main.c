@@ -977,9 +977,9 @@ static int pos24_path(char const *name, uint16_t *fc, int cap)
 		char *dot = strrchr(p, '.');
 		char *bs = strrchr(p, '\\');
 		if (dot && (!bs || dot > bs))
-			strcpy(dot, ".POS");
+			strcpy(dot, ".pos");
 		else if (n + 5 < (int)sizeof p)
-			strcat(p, ".POS");
+			strcat(p, ".pos");
 	}
 	int m = 0;
 	for (int i = 0; p[i] && m < cap - 1; i++)
@@ -2012,9 +2012,9 @@ static int name_rename_copy(char const *oldn, char const *newn)
 	{
 		char *dot = strrchr(op, '.');
 		if (dot && dot > op)
-			strcpy(dot, ".POS");
+			strcpy(dot, ".pos");
 		else
-			strcpy(op + n, ".POS");
+			strcpy(op + n, ".pos");
 	}
 	n = strlen(newn);
 	if (n > NAME_MAX_L)
@@ -2024,9 +2024,9 @@ static int name_rename_copy(char const *oldn, char const *newn)
 	{
 		char *dot = strrchr(np, '.');
 		if (dot && dot > np)
-			strcpy(dot, ".POS");
+			strcpy(dot, ".pos");
 		else
-			strcpy(np + n, ".POS");
+			strcpy(np + n, ".pos");
 	}
 	name_copy_file(op, np);	/* a missing sidecar simply fails quietly */
 	return 0;
@@ -4604,8 +4604,8 @@ static int gb_cells(char const *s, uint16_t *out, int cap)
    Both are rewritten in place; a BFile is only created when it does not exist
    yet, because recreating files in \fls0 has dropped the add-in list here. */
 
-#define CFG_FILE "FXTXT.CFG"
-#define IME_FILE "FXTXT.IME1"	/* created when no *.IME_* exists yet */
+#define CFG_FILE "FXTXT.cfg"
+#define IME_FILE "FXTXT.ime1"	/* created when no *.IME_* exists yet */
 #define IME_PAT  "*.IME_*"	/* any suffix after the underscore */
 #define IME_MAGIC "FIM1"
 #define CFG_ALLOC 32		/* a few dozen bytes is all the settings need */
@@ -4863,7 +4863,7 @@ static int ime_save(void)
 				snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
 			snprintf(name, sizeof name, "%s", ime_name);
 		} else {
-			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
+			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
 		}
 		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
 		if (ok) {
@@ -4953,10 +4953,10 @@ static void ime_load(void)
 		if (vol == 1)
 			snprintf(name, sizeof name, "%s", ime_name);
 		else
-			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
+			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
 		n = txt_load(name, (char *)b, sizeof b);
 		if (n <= 0 && vol > 1) {
-			snprintf(name, sizeof name, "FXTXT.IME%d", vol);
+			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
 			n = txt_load(name, (char *)b, sizeof b);
 		}
 		if (n <= 0)
@@ -6434,9 +6434,9 @@ static void fs_delete_pos_for(char const *name)
 	pn[n] = 0;
 	dot = strrchr(pn, '.');
 	if (dot && dot > pn && !strchr(dot, '\\'))
-		strcpy(dot, ".POS");
+		strcpy(dot, ".pos");
 	else
-		strcpy(pn + n, ".POS");
+		strcpy(pn + n, ".pos");
 	fs_delete_path(pn);
 	if (strcmp(cur_dir, "\\\\fls0") != 0) {
 		snprintf(full, sizeof full, "%s\\%s", cur_dir, pn);
