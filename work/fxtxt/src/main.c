@@ -3306,7 +3306,7 @@ static void draw_view(void)
 	}
 	/* no page arrow while the inline IME is showing its candidates */
 	if (next_icon && mode == MODE_VIEW && !(edit_mode && py_len > 0))
-		draw_next_icon(112, 55);
+		draw_next_icon(112, 56);
 	dupdate();
 }
 
