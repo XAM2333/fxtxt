@@ -120,9 +120,9 @@ static unsigned char const numcirc_gb[] = {
 	0xA2, 0xDE, 0xA2, 0xDF, 0xA2, 0xE0, 0xA2, 0xE1, 0xA2, 0xE2,
 };
 static unsigned char const arrow_gb[] = {
-	0xA1, 0xFB, 0xA1, 0xFC, 0xA1, 0xFD, 0xA1, 0xFE,
-	0xA1, 0xF7, 0xA1, 0xF8, 0xA1, 0xF9, 0xA1, 0xFA,
-};
+	0xA1, 0xFB, 0xA1, 0xFC, 0xA1, 0xFA, 0xA1, 0xFD,
+	0xA1, 0xF0, 0xA1, 0xF1, 0xA1, 0xF2, 0xA1, 0xF3,
+};	/* left up right down, then circle, disc, target, diamond */	/* ← ↑ → ↓ ○ ● ◎ ◇ */
 static unsigned char const *sym_tab = punct_gb;	/* the grid on screen */
 static int sym_n = PUNCT_COUNT;
 static int kb_bar_page;		/* 0: 鏍囩偣/瀛楁瘝/鏁板瓧/鎷奸煶, 1: 搴忓彿/绠ご */
@@ -553,12 +553,21 @@ static void ui_topbox(int x, char ch)
 
 /* Right side of the title bar: case and input mode.  Every box is
    9x9 with a one pixel gap, like the A/S badges. */
+static int ui_sel_mark;		/* 1 while a selection is being made */
+
 static void ui_top_state(int show_input)
 {
 	if (!show_input)
 		return;		/* letter state only matters while editing */
 
 	int x = 127;			/* right edge of the next box */
+
+	if (ui_sel_mark) {
+		/* the 框 marker sits with the other state badges */
+		drect(x - 8, 0, x, 8, PAPER);
+		draw_cell(x - 7, 1, (uint16_t)(CELL_CJK + 2901), 0);
+		x -= 10;
+	}
 
 	if (shift_armed) {
 		/* SHIFT wins: it switches to capitals for the next key, so the
@@ -598,7 +607,7 @@ static void ui_title_state(char const *text, int show_input)
 	if (ui_reserve_w >= 0)
 		clip = 127 - ui_reserve_w - 3;	/* the caller measured it already */
 	else if (show_input)
-		clip = 127 - 46 - 3;	/* A / S / 中英 / 大小写 */
+		clip = 127 - 46 - 3 - (ui_sel_mark ? 10 : 0);
 	else if (ui_info_right)
 		clip = 127 - 44 - 3;	/* reading page counter */
 	else
@@ -3248,8 +3257,8 @@ static void draw_view(void)
 	ui_reserve_w = info[0] ? ui_width(info) + 4 : (edit_mode ? 46 : 0);
 
 	char head[40];
-	snprintf(head, sizeof head, "%s%s%s", edit_mode ? "*" : "",
-	         sel_mode ? "\xBF\xF2\x20" : "", names[list_sel]);
+	snprintf(head, sizeof head, "%s%s", edit_mode ? "*" : "", names[list_sel]);
+	ui_sel_mark = sel_mode;
 	ui_title_state(head, edit_mode);
 	ui_reserve_w = -1;
 
@@ -4428,8 +4437,8 @@ static void draw_keyboard(void)
 	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
 	if (!pinyin && (kb_target == 0 || kb_target == 1)) {
 		/* two pages of keys: the categories, then the extra grids */
-		static char const *cat0[6] = { "\xB1\xEA\xB5\xE3", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, "\xB7\xAD\xD2\xB3" };
-		static char const *cat1[6] = { "\xD0\xF2\xBA\xC5", "\xBC\xFD\xCD\xB7", 0, 0, 0, "\xB7\xAD\xD2\xB3" };
+		static char const *cat0[6] = { "\xB1\xEA\xB5\xE3", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, 0 };
+		static char const *cat1[6] = { "\xD0\xF2\xBA\xC5", "\xBC\xFD\xCD\xB7", 0, 0, 0, 0 };
 		for (int i = 0; i < 6; i++)
 			box_lab[i] = kb_bar_page ? cat1[i] : cat0[i];
 		ui_no_cups = 0;
@@ -4559,6 +4568,8 @@ static void draw_keyboard(void)
 	} else {
 		ui_status("F1 \xBB\xBB\xD2\xB3   F6 \xCD\xEA\xB3\xC9");
 	}
+	if (sym && (kb_target == 0 || kb_target == 1))
+		draw_next_icon(112, 56);	/* the key bar flips like the editor page */
 	dupdate();
 }
 
