@@ -125,43 +125,45 @@ static unsigned char const arrow_gb[] = {
 };	/* left up right down, then circle, disc, target, diamond */	/* ← ↑ → ↓ ○ ● ◎ ◇ */
 static unsigned char const *sym_tab = punct_gb;	/* the grid on screen */
 static int sym_n = PUNCT_COUNT;
-#define SYM_PER 39		/* 13 columns x 3 rows, one screen */
+#define SYM_ROWS 5		/* 13 x 5 cells fill the content area */
+#define SYM_PER 65		/* 13 columns x 5 rows, one screen */
 #define SYM_TOTAL 846		/* rows A1..A9 of GB2312, all symbols */
-#define SYM_AREA 94		/* cells in one GB2312 symbol row */
-#define SYM_PER_AREA 3		/* screens per row */
-static int sym_page;		/* screen number, 0 .. 26 */
+static int sym_page;		/* screen number */
 
-static char const *const sym_name[9] = {
-	"\xB1\xEA\xB5\xE3",
-	"\xD0\xF2\xBA\xC5",
-	"\xC8\xAB\xBD\xC7",
-	"\xC6\xBD\xBC\xD9",
-	"\xC6\xAC\xBC\xD9",
-	"\xCF\xA3\xC0\xB0",
-	"\xB6\xED\xCE\xC4",
-	"\xD7\xA2\xD2\xF4",
-	"\xD6\xC6\xB1\xED"
+/* one entry per screen: start cell, cells on it, and the two glyphs it opens
+   with, which is what the key bar shows */
+typedef struct {
+	short start;
+	short n;
+	char const *lab;
+} sym_pg_t;
+
+static sym_pg_t const sym_pg[] = {
+{ 0, 65, "\xA1\xA2\xA1\xA3" },
+	{ 65, 29, "\xA1\xE2\xA1\xE3" },
+	{ 94, 65, "\xA2\xA1\xA2\xA2" },
+	{ 159, 29, "\xA2\xE2\xA2\xE5" },
+	{ 188, 65, "\xA3\xA1\xA3\xA2" },
+	{ 253, 29, "\xA3\xE2\xA3\xE3" },
+	{ 282, 65, "\xA4\xA1\xA4\xA2" },
+	{ 347, 29, "\xA4\xE2\xA4\xE3" },
+	{ 376, 65, "\xA5\xA1\xA5\xA2" },
+	{ 441, 29, "\xA5\xE2\xA5\xE3" },
+	{ 470, 65, "\xA6\xA1\xA6\xA2" },
+	{ 535, 29, "\xA6\xE2\xA6\xE3" },
+	{ 564, 65, "\xA7\xA1\xA7\xA2" },
+	{ 629, 29, "\xA7\xE2\xA7\xE3" },
+	{ 658, 65, "\xA8\xA1\xA8\xA2" },
+	{ 723, 29, "\xA8\xE2\xA8\xE3" },
+	{ 752, 65, "\xA9\xA4\xA9\xA5" },
+	{ 817, 29, "\xA9\xE2\xA9\xE3" },
 };
 
 static int sym_pages(void)
 {
-	return 9 * SYM_PER_AREA;
+	return (int)(sizeof sym_pg / sizeof sym_pg[0]);
 }
 
-static void sym_label(int page, char *out, int cap)
-{
-	int area = page / SYM_PER_AREA, part = page % SYM_PER_AREA;
-
-	if (part == 0) {
-		snprintf(out, cap, "%s", sym_name[area]);
-	} else {
-		/* the cup is 21 px wide: one glyph plus a digit fits */
-		out[0] = sym_name[area][0];
-		out[1] = sym_name[area][1];
-		out[2] = (char)('0' + part + 1);
-		out[3] = 0;
-	}
-}
 static int kb_bar_page;		/* 0: 鏍囩偣/瀛楁瘝/鏁板瓧/鎷奸煶, 1: 搴忓彿/绠ご */
 #define SYM_COUNT(T) ((int)(sizeof(T) / 2))
 
@@ -3698,14 +3700,11 @@ static void py_refresh(void)
 /* Cell of the n-th punctuation mark (0 if the index runs past the list). */
 static uint16_t punct_cell(int n)
 {
-	int area = sym_page / SYM_PER_AREA, part = sym_page % SYM_PER_AREA;
-	int idx = area * SYM_AREA + part * SYM_PER + n;
+	sym_pg_t const *p = &sym_pg[sym_page];
 
-	if (n < 0 || idx < 0 || idx >= SYM_TOTAL)
+	if (n < 0 || n >= p->n)
 		return 0;
-	if (part * SYM_PER + n >= SYM_AREA)
-		return 0;		/* past this row's last symbol */
-	int g = idx;			/* every row of A1..A9 is 94 cells */
+	int g = p->start + n;
 
 	if (g < 0 || g >= FONT_GLYPHS)
 		return 0;
@@ -3716,6 +3715,7 @@ static uint16_t punct_cell(int n)
 		return 0;		/* glyph absent: skip the cell */
 	return (uint16_t)(CELL_CJK + g);
 }
+
 
 /*=== search prompt ========================================================*/
 
@@ -3777,7 +3777,7 @@ static void punct_move(int dir)		/* up / down: nearest cell in that row */
 	int col = idx % 13, trow = idx / 13 + dir;
 	int best = -1, bestd = 99;
 
-	if (idx < 0 || trow < 0 || trow > 2)
+	if (idx < 0 || trow < 0 || trow >= SYM_ROWS)
 		return;
 	for (int i = 0; i < sym_n; i++) {
 		int d;
@@ -4487,15 +4487,10 @@ static void draw_keyboard(void)
 	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
 	if (!pinyin && (kb_target == 0 || kb_target == 1)) {
 		/* two pages of keys: the categories, then the extra grids */
-		static char lab[5][8];
 		if (sym) {
 			for (int i = 0; i < 5; i++) {
 				int p = kb_bar_page * 5 + i;
-				if (p < sym_pages())
-					sym_label(p, lab[i], sizeof lab[i]);
-				else
-					lab[i][0] = 0;
-				box_lab[i] = lab[i][0] ? lab[i] : 0;
+				box_lab[i] = p < sym_pages() ? sym_pg[p].lab : 0;
 			}
 		} else {
 			static char const *cat[6] = { "\xB7\xFB\xBA\xC5", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, 0 };
@@ -4588,11 +4583,11 @@ static void draw_keyboard(void)
 	} else {
 		/* five letter rows have to fit above the status line: start one
 		   row higher than the old grid did (its last row was clipped) */
-		grid_y = CONTENT_Y + 1;
+		grid_y = CONTENT_Y;
 	}
 
 	int gc = kb_cols();
-	int gr = sym ? (punct ? 3 : 1) : (pinyin ? 2 : 5);
+	int gr = sym ? (punct ? SYM_ROWS : 1) : (pinyin ? 2 : 5);
 	for (int r = 0; pinyin ? 0 : r < gr; r++) {
 		for (int c = 0; c < gc; c++) {
 			char ch = kb_char(r, c);
@@ -6384,7 +6379,7 @@ static void handle_kb_key(key_event_t ev)
 	int punct = (kb_page == PAGE_PUNCT);
 	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
 	int gc = kb_cols();
-	int gr = sym ? (punct ? 3 : 1) : (pinyin ? 2 : 5);
+	int gr = sym ? (punct ? SYM_ROWS : 1) : (pinyin ? 2 : 5);
 
 	/* Letters: ALPHA+key everywhere, and a bare key on the pinyin page.
 	   Function/arrow/DEL keys are always handled as themselves. */
@@ -6619,7 +6614,7 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F6:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			kb_bar_page = (kb_bar_page + 1) % 6;	/* next key-bar page */
+			kb_bar_page = (kb_bar_page + 1) % 4;	/* next key-bar page */
 			return;
 		}
 		/* fall through */
