@@ -78,7 +78,8 @@ enum { MODE_LIST = 0, MODE_VIEW, MODE_KEYB, MODE_HELP, MODE_NAME, MODE_SEARCH, M
        MODE_SET, MODE_SET_INV, MODE_SET_UNIT, MODE_SET_IME, MODE_SET_CHARS, MODE_SET_PHR,
        MODE_SET_ABOUT,
        };
-enum { PAGE_PINYIN = 0, PAGE_PUNCT, PAGE_LOWER, PAGE_UPPER, PAGE_DIGIT, PAGE_SYMBOL };
+enum { PAGE_PINYIN = 0, PAGE_PUNCT, PAGE_LOWER, PAGE_UPPER, PAGE_DIGIT, PAGE_SYMBOL,
+       PAGE_NUMCIRC, PAGE_ARROW };
 
 /* settings: plain statics, so they survive a menu round trip exactly like
    the bookmarks and the reading position do */
@@ -90,7 +91,7 @@ static int set_edit_was;	/* edit mode when they were opened */
 static int set_row;		/* the settings menu cursor */
 static int set_sel;		/* cursor on the palette pages */
 static int set_doc;		/* a document is loaded, so insert works */
-#define PAGE_COUNT 6
+#define PAGE_COUNT 8
 
 
 /* Chinese punctuation, one UTF-8 sequence per grid cell (13 x 2). */
@@ -112,6 +113,21 @@ static unsigned char const punct_gb[] = {
 	0xA1, 0xE0, 0xA1, 0xE1,
 };
 #define PUNCT_COUNT ((int)(sizeof punct_gb) / 2)
+
+/* 鈶?.鈶?and the arrows share the grid layout of punct_gb */
+static unsigned char const numcirc_gb[] = {
+	0xA2, 0xD9, 0xA2, 0xDA, 0xA2, 0xDB, 0xA2, 0xDC, 0xA2, 0xDD,
+	0xA2, 0xDE, 0xA2, 0xDF, 0xA2, 0xE0, 0xA2, 0xE1, 0xA2, 0xE2,
+};
+static unsigned char const arrow_gb[] = {
+	0xA1, 0xFB, 0xA1, 0xFC, 0xA1, 0xFD, 0xA1, 0xFE,
+	0xA1, 0xF7, 0xA1, 0xF8, 0xA1, 0xF9, 0xA1, 0xFA,
+};
+static unsigned char const *sym_tab = punct_gb;	/* the grid on screen */
+static int sym_n = PUNCT_COUNT;
+static int kb_bar_page;		/* 0: 鏍囩偣/瀛楁瘝/鏁板瓧/鎷奸煶, 1: 搴忓彿/绠ご */
+#define SYM_COUNT(T) ((int)(sizeof(T) / 2))
+
 
 /* Byte offset of the n-th UTF-8 character in punct_list. */
 
@@ -185,7 +201,11 @@ static int mode = MODE_LIST;
 static int kb_page = PAGE_LOWER;
 static int kb_row, kb_col;
 static int kb_target;
-static int kb_num;			/* 0 = doc, 1 = search prompt, 2 = 常用字, 3 = 常用词 */
+static int kb_num;
+
+/* pick a keyboard page and the symbol table behind it */
+
+			/* 0 = doc, 1 = search prompt, 2 = 常用字, 3 = 常用词 */
 
 /* the user's own IME lists, edited in the settings pages */
 #define SET_CHAR_MAX 24
@@ -210,6 +230,7 @@ static char ime_name[40];
 #define SET_PY_NONE (-1)
 static signed short set_char_py[SET_CHAR_MAX];
 static signed short phr_py[SET_PHR_MAX][SET_PHR_LEN];
+static void py_reset(void);
 static void py_cache_lists(void);
 
 static uint16_t kb_cells[24];		/* typed cells (search prompt) */
@@ -841,6 +862,7 @@ static void rec_flush(void)
 	rec_touch(cur_path, rec_pend_line);
 }
 static void undo_clear(void);
+static void undo_push(int kind, int pos, uint16_t cell);
 
 
 #define STATE_PATH "\\\\fls0\\FXTXT.CFG"
@@ -3179,7 +3201,7 @@ static int page_total(void)
 
 
 static int sel_anchor = -1;	/* -1: nothing marked */
-#define CLIP_MAX 56
+#define CLIP_MAX 96
 static uint16_t clip_buf[CLIP_MAX];	/* one clipboard, every document */
 static int clip_n;
 
@@ -3226,7 +3248,8 @@ static void draw_view(void)
 	ui_reserve_w = info[0] ? ui_width(info) + 4 : (edit_mode ? 46 : 0);
 
 	char head[40];
-	snprintf(head, sizeof head, "%s%s", edit_mode ? "*" : "", names[list_sel]);
+	snprintf(head, sizeof head, "%s%s%s", edit_mode ? "*" : "",
+	         sel_mode ? "\xBF\xF2\x20" : "", names[list_sel]);
 	ui_title_state(head, edit_mode);
 	ui_reserve_w = -1;
 
@@ -3629,9 +3652,9 @@ static void py_refresh(void)
 /* Cell of the n-th punctuation mark (0 if the index runs past the list). */
 static uint16_t punct_cell(int n)
 {
-	if (n < 0 || n >= PUNCT_COUNT || !punct_gb[n * 2])
+	if (n < 0 || n >= sym_n || !sym_tab[n * 2])
 		return 0;
-	int g = (punct_gb[n * 2] - 0xA1) * 94 + (punct_gb[n * 2 + 1] - 0xA1);
+	int g = (sym_tab[n * 2] - 0xA1) * 94 + (sym_tab[n * 2 + 1] - 0xA1);
 	return (g >= 0 && g < FONT_GLYPHS) ? (uint16_t)(CELL_CJK + g) : 0;
 }
 
@@ -3644,7 +3667,7 @@ static uint16_t punct_cell(int n)
 static int punct_live_at(int pos)
 {
 	int k = 0;
-	for (int i = 0; i < PUNCT_COUNT; i++)
+	for (int i = 0; i < sym_n; i++)
 		if (punct_cell(i)) {
 			if (k == pos)
 				return i;
@@ -3656,7 +3679,7 @@ static int punct_live_at(int pos)
 static int punct_pos(void)
 {
 	int idx = kb_row * 13 + kb_col, k = 0;
-	for (int i = 0; i < PUNCT_COUNT; i++)
+	for (int i = 0; i < sym_n; i++)
 		if (punct_cell(i)) {
 			if (i == idx)
 				return k;
@@ -3668,7 +3691,7 @@ static int punct_pos(void)
 static int punct_live_n(void)
 {
 	int k = 0;
-	for (int i = 0; i < PUNCT_COUNT; i++)
+	for (int i = 0; i < sym_n; i++)
 		if (punct_cell(i))
 			k++;
 	return k ? k : 1;
@@ -3697,7 +3720,7 @@ static void punct_move(int dir)		/* up / down: nearest cell in that row */
 
 	if (idx < 0 || trow < 0 || trow > 2)
 		return;
-	for (int i = 0; i < PUNCT_COUNT; i++) {
+	for (int i = 0; i < sym_n; i++) {
 		int d;
 		if (i / 13 != trow || !punct_cell(i))
 			continue;
@@ -3957,12 +3980,14 @@ static char const *pages[] = {
 /* Grid geometry: pinyin uses 13x2 letters, the ASCII pages use 6x5. */
 static int kb_cols(void)
 {
-	return (kb_page == PAGE_PINYIN || kb_page == PAGE_PUNCT) ? 13 : 6;
+	return (kb_page == PAGE_PINYIN || kb_page == PAGE_PUNCT ||
+	        kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW) ? 13 : 6;
 }
 
 static char kb_char(int row, int col)
 {
-	if (kb_page == PAGE_PUNCT)
+	if (kb_page == PAGE_PUNCT || kb_page == PAGE_NUMCIRC ||
+	    kb_page == PAGE_ARROW)
 		return 0;
 	if (kb_page == PAGE_PINYIN) {
 		int i = row * 13 + col;
@@ -3998,7 +4023,6 @@ static void sel_exit(void)
 	sel_mode = 0;
 	sel_anchor = -1;
 	fbar_page = sel_page;
-	status_msg[0] = 0;
 }
 
 static void sel_range(int *a, int *c)
@@ -4045,9 +4069,35 @@ static void sel_copy(int cut)
 	} else {
 		snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xB8\xB4\xD6\xC6 ", clip_n);
 	}
+	sel_exit();		/* the bar goes away, the message stays */
 }
 
 
+
+/* the marked range goes away, undoable like any other edit */
+static void sel_delete(void)
+{
+	int a, c;
+
+	if (sel_anchor < 0)
+		return;
+	sel_range(&a, &c);
+	if (c - a <= 0) {
+		sel_exit();
+		return;
+	}
+	for (int i = a; i < c; i++)
+		undo_push(1, a, cells[i]);
+	memmove(cells + a, cells + c,
+	        sizeof(uint16_t) * (size_t)(ncell - c));
+	ncell -= c - a;
+	dirty = 1;
+	sel_anchor = a;
+	cur_line = offset_to_line(a);
+	cur_col = a - line_start(cur_line);
+	snprintf(status_msg, sizeof status_msg, "%s%d", "\xD2\xD1\xC9\xBE\xB3\xFD ", c - a);
+	sel_exit();
+}
 
 static void sel_paste(void)
 {
@@ -4068,7 +4118,8 @@ static void sel_paste(void)
 	        sizeof(uint16_t) * (size_t)(ncell - c));
 	memcpy(cells + c, clip_buf, sizeof(uint16_t) * (size_t)n);
 	ncell += n;
-	undo_clear();
+	for (int i = 0; i < n; i++)
+		undo_push(2, c + i, clip_buf[i]);	/* 2: added by a paste */
 	dirty = 1;
 	cur_line = offset_to_line(c + n);
 	cur_col = (c + n) - line_start(cur_line);
@@ -4078,7 +4129,7 @@ static void sel_paste(void)
 
 /*=== undo =================================================================*/
 
-#define UNDO_MAX 32
+#define UNDO_MAX 28
 
 typedef struct {
 	unsigned char kind;	/* 0: the edit added this cell, 1: it removed it */
@@ -4088,7 +4139,7 @@ typedef struct {
 
 static undo_rec_t undo_buf[UNDO_MAX];
 static int undo_n;
-#define REDO_MAX 12
+#define REDO_MAX 6
 static undo_rec_t redo_buf[REDO_MAX];
 static int redo_n;
 
@@ -4108,13 +4159,18 @@ static void undo_push(int kind, int pos, uint16_t cell)
 
 static void undo_apply(void)
 {
+	int batch;
+
 	if (undo_n <= 0)
 		return;
+	/* one paste is one step: its cells come back in a single go */
+	batch = (undo_buf[undo_n - 1].kind == 2);
+	for (;;) {
 	undo_rec_t r = undo_buf[--undo_n];
 
 	if (redo_n < REDO_MAX)
 		redo_buf[redo_n++] = r;
-	if (r.kind == 0) {
+	if (r.kind == 0 || r.kind == 2) {
 		/* take the cell we added out again */
 		if (r.pos >= 0 && r.pos < ncell) {
 			memmove(cells + r.pos, cells + r.pos + 1,
@@ -4139,6 +4195,9 @@ static void undo_apply(void)
 	cur_line = offset_to_line(pos);
 	cur_col = pos - line_start(cur_line);
 	dirty = 1;
+	if (!batch || undo_n <= 0 || undo_buf[undo_n - 1].kind != 2)
+		break;
+	}
 }
 
 static void undo_clear(void)
@@ -4154,7 +4213,7 @@ static void redo_apply(void)
 		return;
 	undo_rec_t r = redo_buf[--redo_n];
 
-	if (r.kind == 0) {
+	if (r.kind == 0 || r.kind == 2) {
 		/* the edit had added this cell */
 		if (ncell < text_max && r.pos >= 0 && r.pos <= ncell) {
 			memmove(cells + r.pos + 1, cells + r.pos,
@@ -4366,9 +4425,15 @@ static void draw_keyboard(void)
 		box_lab[i] = 0;
 	int pinyin = (kb_page == PAGE_PINYIN);
 	int punct = (kb_page == PAGE_PUNCT);
-	if (punct || !pinyin) {
-		/* the symbol and letter pages keep only a hint: F6 is not 完成
-		   here, EXE already inserts and EXIT closes the page */
+	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
+	if (!pinyin && (kb_target == 0 || kb_target == 1)) {
+		/* two pages of keys: the categories, then the extra grids */
+		static char const *cat0[6] = { "\xB1\xEA\xB5\xE3", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, "\xB7\xAD\xD2\xB3" };
+		static char const *cat1[6] = { "\xD0\xF2\xBA\xC5", "\xBC\xFD\xCD\xB7", 0, 0, 0, "\xB7\xAD\xD2\xB3" };
+		for (int i = 0; i < 6; i++)
+			box_lab[i] = kb_bar_page ? cat1[i] : cat0[i];
+		ui_no_cups = 0;
+	} else if (punct || !pinyin) {
 		ui_no_cups = 1;
 	} else if (pinyin) {
 		ui_no_cups = 1;
@@ -4388,12 +4453,13 @@ static void draw_keyboard(void)
 		ui_title(kb_target == 2 ? "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA" : "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA");
 		ui_hints("", status_msg, 0);
 	} else {
-		ui_title(punct ? "\xB1\xEA\xB5\xE3\xB7\xFB\xBA\xC5"
+		ui_title(sym && !punct ? "\xB7\xFB\xBA\xC5\xCA\xE4\xC8\xEB"
+		               : punct ? "\xB1\xEA\xB5\xE3\xB7\xFB\xBA\xC5"
 		               : pinyin ? (kb_target == 1 ? "\xC6\xB4\xD2\xF4\xCB\xD1\xCB\xF7" : "\xC6\xB4\xD2\xF4\xCA\xE4\xC8\xEB")
 		                        : (kb_target == 1 ? "\xCB\xD1\xCB\xF7\xCE\xC4\xD7\xD6" : "\xB2\xE5\xC8\xEB\xD7\xD6\xB7\xFB"));
 	}
 
-	if (!pinyin && kb_target != 2 && kb_target != 3) {
+	if (!pinyin && ui_no_cups && kb_target != 2 && kb_target != 3) {
 		const char *h = "\x46\x31\x20\xBB\xBB\xD2\xB3\x20\x20\x45\x58\x45\x20\xCA\xE4\xC8\xEB";
 		draw_ui(2, STATUS_Y, h, 0);
 	}
@@ -4457,14 +4523,14 @@ static void draw_keyboard(void)
 	}
 
 	int gc = kb_cols();
-	int gr = punct ? 3 : (pinyin ? 2 : 5);
+	int gr = sym ? (punct ? 3 : 1) : (pinyin ? 2 : 5);
 	for (int r = 0; pinyin ? 0 : r < gr; r++) {
 		for (int c = 0; c < gc; c++) {
 			char ch = kb_char(r, c);
-			uint16_t pcell = punct ? punct_cell(r * 13 + c) : 0;
+			uint16_t pcell = sym ? punct_cell(r * 13 + c) : 0;
 			if (!ch && !pcell)
 				continue;
-			int x = 3 + c * ((pinyin || punct) ? 9 : 20);
+			int x = 3 + c * ((pinyin || sym) ? 9 : 20);
 			int y = grid_y + r * 9;
 			if (y + 8 > STATUS_Y)	/* the fifth letter row used to be cut */
 				continue;
@@ -5954,6 +6020,9 @@ static void handle_view_key(key_event_t ev)
 		}
 	}
 
+	if (sel_mode && ev.key == KEY_EXIT)
+		sel_exit();		/* leaving the document ends marking too */
+
 	if (is_f) {
 		int st = fk_state();
 		if (edit_mode && (ev.shift || ev.alpha)) {
@@ -6176,6 +6245,10 @@ static void handle_view_key(key_event_t ev)
 		return;
 	case KEY_DEL:
 		if (edit_mode) {
+			if (sel_mode && sel_anchor >= 0) {
+				sel_delete();
+				return;
+			}
 			if (ev.shift) {
 				undo_apply();
 				return;
@@ -6199,6 +6272,35 @@ static void handle_view_key(key_event_t ev)
 	}
 }
 
+static void kb_set_page(int p)
+{
+	kb_page = p;
+	sym_tab = (p == PAGE_NUMCIRC) ? numcirc_gb
+	          : (p == PAGE_ARROW) ? arrow_gb : punct_gb;
+	sym_n = (p == PAGE_NUMCIRC) ? SYM_COUNT(numcirc_gb)
+	        : (p == PAGE_ARROW) ? SYM_COUNT(arrow_gb) : PUNCT_COUNT;
+	kb_row = kb_col = 0;
+}
+/* the F1..F4 categories, mirroring the key bar */
+static void kb_pick_cat(int i)
+{
+	if (kb_bar_page == 0) {
+		static const int map[4] = { PAGE_PUNCT, PAGE_LOWER, PAGE_DIGIT, PAGE_PINYIN };
+		if (i < 0 || i > 3)
+			return;
+		kb_set_page(map[i]);
+	} else {
+		if (i == 0)
+			kb_set_page(PAGE_NUMCIRC);
+		else if (i == 1)
+			kb_set_page(PAGE_ARROW);
+		else
+			return;
+	}
+	py_reset();
+	kb_num = 0;
+}
+
 static void handle_kb_key(key_event_t ev)
 {
 	uint16_t nb[SET_PHR_LEN];
@@ -6218,7 +6320,9 @@ static void handle_kb_key(key_event_t ev)
 	char ch = kb_char(kb_row, kb_col);
 	int pinyin = (kb_page == PAGE_PINYIN);
 	int punct = (kb_page == PAGE_PUNCT);
-	int gc = kb_cols(), gr = punct ? 3 : (pinyin ? 2 : 5);
+	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
+	int gc = kb_cols();
+	int gr = sym ? (punct ? 3 : 1) : (pinyin ? 2 : 5);
 
 	/* Letters: ALPHA+key everywhere, and a bare key on the pinyin page.
 	   Function/arrow/DEL keys are always handled as themselves. */
@@ -6276,7 +6380,7 @@ static void handle_kb_key(key_event_t ev)
 	switch (ev.key) {
 	case KEY_UP:
 	case KEY_DOWN:
-		if (punct) {
+		if (sym) {
 			punct_move(ev.key == KEY_DOWN ? 1 : -1);
 			return;
 		}
@@ -6288,7 +6392,7 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_LEFT:
 	case KEY_RIGHT:
-		if (punct) {
+		if (sym) {
 			punct_side(ev.key == KEY_RIGHT ? 1 : -1);
 			return;
 		}
@@ -6310,12 +6414,20 @@ static void handle_kb_key(key_event_t ev)
 		}
 		return;
 	case KEY_F1:
-		kb_page = (kb_page + 1) % PAGE_COUNT;
+		if (sym && (kb_target == 0 || kb_target == 1)) {
+			kb_pick_cat(0);
+			return;
+		}
+		kb_set_page((kb_page + 1) % PAGE_COUNT);
 		kb_row = kb_col = 0;
 		py_reset();
 		return;
 	case KEY_DEL:
 	case KEY_F2:
+		if (ev.key == KEY_F2 && sym && (kb_target == 0 || kb_target == 1)) {
+			kb_pick_cat(1);
+			return;
+		}
 		if (pinyin && py_len > 0) {
 			py_buf[--py_len] = 0;
 			py_refresh();
@@ -6326,12 +6438,20 @@ static void handle_kb_key(key_event_t ev)
 		}
 		return;
 	case KEY_F3:
+		if (sym && (kb_target == 0 || kb_target == 1)) {
+			kb_pick_cat(2);
+			return;
+		}
 		if (pinyin) {
 			if (py_candidates() > 0)
 				py_pick = (py_pick + 1) % py_candidates();
 		}
 		return;
 	case KEY_F4:
+		if (sym && (kb_target == 0 || kb_target == 1)) {
+			kb_pick_cat(3);
+			return;
+		}
 		if (pinyin) {
 			int n = py_candidates();
 			if (n > 0)
@@ -6372,7 +6492,7 @@ static void handle_kb_key(key_event_t ev)
 			}
 			return;
 		}
-		if (punct) {
+		if (sym) {
 			int pick = punct_live_at(punct_pos());
 			uint16_t pc = pick >= 0 ? punct_cell(pick) : 0;
 			if (pc) {
@@ -6407,6 +6527,11 @@ static void handle_kb_key(key_event_t ev)
 		}
 		return;
 	case KEY_F6:
+		if (sym && (kb_target == 0 || kb_target == 1)) {
+			kb_bar_page ^= 1;	/* second page of the key bar */
+			return;
+		}
+		/* fall through */
 	case KEY_EXIT:
 		if (kb_target == 1) {
 			run_search();
