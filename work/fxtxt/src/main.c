@@ -3674,7 +3674,15 @@ static uint16_t punct_cell(int n)
 	if (n < 0 || idx < 0 || idx >= SYM_TOTAL)
 		return 0;
 	int g = idx;			/* every row of A1..A9 is 94 cells */
-	return (g < FONT_GLYPHS) ? (uint16_t)(CELL_CJK + g) : 0;
+
+	if (g < 0 || g >= FONT_GLYPHS)
+		return 0;
+	int any = 0;
+	for (int r = 0; r < 8; r++)
+		any |= font_cjk8[g][r];
+	if (!any)
+		return 0;		/* glyph absent: skip the cell */
+	return (uint16_t)(CELL_CJK + g);
 }
 
 /*=== search prompt ========================================================*/
@@ -4447,9 +4455,21 @@ static void draw_keyboard(void)
 	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
 	if (!pinyin && (kb_target == 0 || kb_target == 1)) {
 		/* two pages of keys: the categories, then the extra grids */
-		static char const *cat[6] = { "\xB7\xFB\xBA\xC5", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", "\xC9\xCF\xD2\xB3", 0 };
-		for (int i = 0; i < 6; i++)
-			box_lab[i] = cat[i];
+		static char lab[5][4];
+		if (sym) {
+			for (int i = 0; i < 5; i++) {
+				int p = kb_bar_page * 5 + i;
+				if (p < sym_pages())
+					snprintf(lab[i], sizeof lab[i], "%d", p + 1);
+				else
+					lab[i][0] = 0;
+				box_lab[i] = lab[i][0] ? lab[i] : 0;
+			}
+		} else {
+			static char const *cat[6] = { "\xB7\xFB\xBA\xC5", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, 0 };
+			for (int i = 0; i < 6; i++)
+				box_lab[i] = cat[i];
+		}
 		ui_no_cups = 0;
 	} else if (punct || !pinyin) {
 		ui_no_cups = 1;
@@ -6425,7 +6445,12 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F1:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			kb_pick_cat(0);
+			int p = kb_bar_page * 5 + 0;
+
+			if (p < sym_pages()) {
+				sym_page = p;
+				kb_row = kb_col = 0;
+			}
 			return;
 		}
 		kb_set_page((kb_page + 1) % PAGE_COUNT);
@@ -6435,7 +6460,12 @@ static void handle_kb_key(key_event_t ev)
 	case KEY_DEL:
 	case KEY_F2:
 		if (ev.key == KEY_F2 && sym && (kb_target == 0 || kb_target == 1)) {
-			kb_pick_cat(1);
+			int p = kb_bar_page * 5 + 1;
+
+			if (p < sym_pages()) {
+				sym_page = p;
+				kb_row = kb_col = 0;
+			}
 			return;
 		}
 		if (pinyin && py_len > 0) {
@@ -6449,7 +6479,12 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F3:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			kb_pick_cat(2);
+			int p = kb_bar_page * 5 + 2;
+
+			if (p < sym_pages()) {
+				sym_page = p;
+				kb_row = kb_col = 0;
+			}
 			return;
 		}
 		if (pinyin) {
@@ -6459,7 +6494,12 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F4:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			kb_pick_cat(3);
+			int p = kb_bar_page * 5 + 3;
+
+			if (p < sym_pages()) {
+				sym_page = p;
+				kb_row = kb_col = 0;
+			}
 			return;
 		}
 		if (pinyin) {
@@ -6472,8 +6512,12 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F5:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			sym_page = (sym_page + sym_pages() - 1) % sym_pages();
-			kb_row = kb_col = 0;
+			int p = kb_bar_page * 5 + 4;
+
+			if (p < sym_pages()) {
+				sym_page = p;
+				kb_row = kb_col = 0;
+			}
 			return;
 		}
 		if (pinyin) {
@@ -6543,8 +6587,7 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F6:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			sym_page = (sym_page + 1) % sym_pages();
-			kb_row = kb_col = 0;
+			kb_bar_page = (kb_bar_page + 1) % 5;	/* next key-bar page */
 			return;
 		}
 		/* fall through */
