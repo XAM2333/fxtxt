@@ -125,6 +125,14 @@ static unsigned char const arrow_gb[] = {
 };	/* left up right down, then circle, disc, target, diamond */	/* ← ↑ → ↓ ○ ● ◎ ◇ */
 static unsigned char const *sym_tab = punct_gb;	/* the grid on screen */
 static int sym_n = PUNCT_COUNT;
+#define SYM_PER 39		/* 13 columns x 3 rows, one screen */
+#define SYM_TOTAL 846		/* rows A1..A9 of GB2312, all symbols */
+static int sym_page;		/* screen number, 0 .. 21 */
+
+static int sym_pages(void)
+{
+	return (SYM_TOTAL + SYM_PER - 1) / SYM_PER;
+}
 static int kb_bar_page;		/* 0: 鏍囩偣/瀛楁瘝/鏁板瓧/鎷奸煶, 1: 搴忓彿/绠ご */
 #define SYM_COUNT(T) ((int)(sizeof(T) / 2))
 
@@ -3140,7 +3148,7 @@ static unsigned char const fk_act[FS_N][6] = {
 static char const *fk_lab[FS_N][6] = {
 	{ "\xB1\xE0\xBC\xAD", "\xB2\xE9\xD5\xD2", 0, "\xCC\xF8\xD7\xAA", "\xCA\xE9\xC7\xA9", "\xC9\xE8\xD6\xC3" },
 	{ "\xC9\xCF\xCC\xF5", "\xCF\xC2\xCC\xF5", "\xD4\xD9\xB2\xE9", 0, "\xCD\xCB\xB3\xF6", "\xB0\xEF\xD6\xFA" },
-	{ "\xB1\xA3\xB4\xE6", "\xCD\xCB\xB3\xF6", "\xB4\xF3\xD0\xB4", "\xB1\xEA\xB5\xE3", "\xD6\xD0\xD3\xA2", "\xB7\xAD\xD2\xB3" },
+	{ "\xB1\xA3\xB4\xE6", "\xCD\xCB\xB3\xF6", "\xB4\xF3\xD0\xB4", "\xB7\xFB\xBA\xC5", "\xD6\xD0\xD3\xA2", "\xB7\xAD\xD2\xB3" },
 	{ "\xB3\xB7\xCF\xFA", "\xD6\xD8\xD7\xF6", "\xBF\xF2\xD1\xA1", "\xD5\xB3\xCC\xF9", "\xB0\xEF\xD6\xFA", "\xB7\xAD\xD2\xB3" },
 	{ "\xC9\xE8\xD6\xC3", "\xB2\xE9\xD5\xD2", "\xCC\xF8\xD7\xAA", 0, 0, 0 },
 	{ "\xB8\xB4\xD6\xC6", "\xBC\xF4\xC7\xD0", 0, 0, 0, "\xCD\xCB\xB3\xF6" },
@@ -3661,10 +3669,12 @@ static void py_refresh(void)
 /* Cell of the n-th punctuation mark (0 if the index runs past the list). */
 static uint16_t punct_cell(int n)
 {
-	if (n < 0 || n >= sym_n || !sym_tab[n * 2])
+	int idx = sym_page * SYM_PER + n;
+
+	if (n < 0 || idx < 0 || idx >= SYM_TOTAL)
 		return 0;
-	int g = (sym_tab[n * 2] - 0xA1) * 94 + (sym_tab[n * 2 + 1] - 0xA1);
-	return (g >= 0 && g < FONT_GLYPHS) ? (uint16_t)(CELL_CJK + g) : 0;
+	int g = idx;			/* every row of A1..A9 is 94 cells */
+	return (g < FONT_GLYPHS) ? (uint16_t)(CELL_CJK + g) : 0;
 }
 
 /*=== search prompt ========================================================*/
@@ -4437,10 +4447,9 @@ static void draw_keyboard(void)
 	int sym = punct || kb_page == PAGE_NUMCIRC || kb_page == PAGE_ARROW;
 	if (!pinyin && (kb_target == 0 || kb_target == 1)) {
 		/* two pages of keys: the categories, then the extra grids */
-		static char const *cat0[6] = { "\xB1\xEA\xB5\xE3", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", 0, 0 };
-		static char const *cat1[6] = { "\xD0\xF2\xBA\xC5", "\xBC\xFD\xCD\xB7", 0, 0, 0, 0 };
+		static char const *cat[6] = { "\xB7\xFB\xBA\xC5", "\xD7\xD6\xC4\xB8", "\xCA\xFD\xD7\xD6", "\xC6\xB4\xD2\xF4", "\xC9\xCF\xD2\xB3", 0 };
 		for (int i = 0; i < 6; i++)
-			box_lab[i] = kb_bar_page ? cat1[i] : cat0[i];
+			box_lab[i] = cat[i];
 		ui_no_cups = 0;
 	} else if (punct || !pinyin) {
 		ui_no_cups = 1;
@@ -4462,8 +4471,7 @@ static void draw_keyboard(void)
 		ui_title(kb_target == 2 ? "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA" : "\xCC\xED\xBC\xD3\xD7\xD6\xB4\xCA");
 		ui_hints("", status_msg, 0);
 	} else {
-		ui_title(sym && !punct ? "\xB7\xFB\xBA\xC5\xCA\xE4\xC8\xEB"
-		               : punct ? "\xB1\xEA\xB5\xE3\xB7\xFB\xBA\xC5"
+		ui_title(sym ? "\xB7\xFB\xBA\xC5\xCA\xE4\xC8\xEB"
 		               : pinyin ? (kb_target == 1 ? "\xC6\xB4\xD2\xF4\xCB\xD1\xCB\xF7" : "\xC6\xB4\xD2\xF4\xCA\xE4\xC8\xEB")
 		                        : (kb_target == 1 ? "\xCB\xD1\xCB\xF7\xCE\xC4\xD7\xD6" : "\xB2\xE5\xC8\xEB\xD7\xD6\xB7\xFB"));
 	}
@@ -4602,7 +4610,7 @@ static void draw_help(void)
 	};
 	static char const *page3[] = {
 		"\x46\x31\x20\xB1\xA3\xB4\xE6\x20\x20\x20\x46\x32\x20\xCD\xCB\xB3\xF6",
-		"\x46\x33\x20\xB4\xF3\xD0\xB4\x20\x20\x20\x46\x34\x20\xB1\xEA\xB5\xE3",
+		"\x46\x33\x20\xB4\xF3\xD0\xB4\x20\x20\x20\x46\x34\x20\xB7\xFB\xBA\xC5",
 		"\x46\x35\x20\xD6\xD0\xD3\xA2\x20\x20\x20\x46\x36\x20\xB7\xAD\xD2\xB3",
 		"\xB6\xFE\xD2\xB3\x20\x46\x35\x20\xC9\xE8\xD6\xC3\x20\x20\x45\x58\x45\x20\xBB\xBB\xD0\xD0",
 	};
@@ -6286,28 +6294,19 @@ static void handle_view_key(key_event_t ev)
 static void kb_set_page(int p)
 {
 	kb_page = p;
-	sym_tab = (p == PAGE_NUMCIRC) ? numcirc_gb
-	          : (p == PAGE_ARROW) ? arrow_gb : punct_gb;
-	sym_n = (p == PAGE_NUMCIRC) ? SYM_COUNT(numcirc_gb)
-	        : (p == PAGE_ARROW) ? SYM_COUNT(arrow_gb) : PUNCT_COUNT;
+	sym_n = SYM_PER;
 	kb_row = kb_col = 0;
 }
 /* the F1..F4 categories, mirroring the key bar */
 static void kb_pick_cat(int i)
 {
-	if (kb_bar_page == 0) {
-		static const int map[4] = { PAGE_PUNCT, PAGE_LOWER, PAGE_DIGIT, PAGE_PINYIN };
-		if (i < 0 || i > 3)
-			return;
-		kb_set_page(map[i]);
-	} else {
-		if (i == 0)
-			kb_set_page(PAGE_NUMCIRC);
-		else if (i == 1)
-			kb_set_page(PAGE_ARROW);
-		else
-			return;
-	}
+	static const int map[4] = { PAGE_PUNCT, PAGE_LOWER, PAGE_DIGIT, PAGE_PINYIN };
+
+	if (i < 0 || i > 3)
+		return;
+	kb_set_page(map[i]);
+	if (map[i] == PAGE_PUNCT)
+		sym_page = 0;
 	py_reset();
 	kb_num = 0;
 }
@@ -6472,6 +6471,11 @@ static void handle_kb_key(key_event_t ev)
 		}
 		return;
 	case KEY_F5:
+		if (sym && (kb_target == 0 || kb_target == 1)) {
+			sym_page = (sym_page + sym_pages() - 1) % sym_pages();
+			kb_row = kb_col = 0;
+			return;
+		}
 		if (pinyin) {
 			if (py_candidates() > 0) {
 				uint16_t cc[SET_PHR_LEN];
@@ -6539,7 +6543,8 @@ static void handle_kb_key(key_event_t ev)
 		return;
 	case KEY_F6:
 		if (sym && (kb_target == 0 || kb_target == 1)) {
-			kb_bar_page ^= 1;	/* second page of the key bar */
+			sym_page = (sym_page + 1) % sym_pages();
+			kb_row = kb_col = 0;
 			return;
 		}
 		/* fall through */
