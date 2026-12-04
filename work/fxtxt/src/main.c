@@ -7227,15 +7227,24 @@ have_memory:
 		for (int i = 0; i < name_count; i++) {
 			if (is_dir[i])
 				continue;
-			{	/* the OS may report the name in another case than the one we saved */
+			{	/* compare the name stem: the listing and the profile can differ
+			   in case, in the extension, or in a leading directory */
 				char const *a = names[i];
 				char const *b = sess_name;
+				char const *s1 = a, *s2 = b;
+				for (char const *p = a; *p; p++)
+					if (*p == '/' || *p == 92)
+						s1 = p + 1;
+				for (char const *p = b; *p; p++)
+					if (*p == '/' || *p == 92)
+						s2 = p + 1;
 				int same = 1;
-				for (;; a++, b++) {
-					int ca = (*a >= 97 && *a <= 122) ? *a - 32 : *a;
-					int cb = (*b >= 97 && *b <= 122) ? *b - 32 : *b;
+				while (*s1 && *s2 && *s1 != '.' && *s2 != '.') {
+					int ca = (*s1 >= 97 && *s1 <= 122) ? *s1 - 32 : *s1;
+					int cb = (*s2 >= 97 && *s2 <= 122) ? *s2 - 32 : *s2;
 					if (ca != cb) { same = 0; break; }
-					if (!ca) break;
+					s1++;
+					s2++;
 				}
 				if (!same)
 					continue;
