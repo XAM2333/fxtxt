@@ -4411,7 +4411,8 @@ static void kb_back(void)
    the frequent-character list (2) or the phrase being composed (3). */
 static void kb_back(void);
 static void set_phrase_commit(void);
-static char sess_name[40];	/* document open when we parked */
+static char sess_name[40];
+static int sess_mode;		/* 0 list, 1 reader, 2 settings */	/* document open when we parked */
 static int cfg_save(void);
 static int ime_save(void);
 /* the word list may be called FXTXT.IME_1, FXTXT.IME_mine, WORDS.IME_a ...
@@ -4935,6 +4936,8 @@ static int cfg_save(void)
 	char b[96];
 	int n = snprintf(b, sizeof b, "invert=%d\nunit=%s\n",
 	                 set_inv ? 1 : 0, set_unit_lines ? "line" : "page");
+	if (n > 0 && n < (int)sizeof b)
+		n += snprintf(b + n, sizeof b - (size_t)n, "mode=%d\n", sess_mode);
 	if (sess_name[0] && n > 0 && n < (int)sizeof b)
 		n += snprintf(b + n, sizeof b - (size_t)n, "last=%s\n", sess_name);
 	return txt_save(CFG_FILE, b, n > 0 ? n : 0, CFG_ALLOC);
@@ -4956,6 +4959,8 @@ static void cfg_load(void)
 			set_inv = atoi(p + 7) ? 1 : 0;
 		else if (!strncmp(p, "unit=", 5))
 			set_unit_lines = !strncmp(p + 5, "line", 4);
+		else if (!strncmp(p, "mode=", 5))
+			sess_mode = atoi(p + 5);
 		else if (!strncmp(p, "last=", 5)) {
 			strncpy(sess_name, p + 5, 39);
 			sess_name[39] = 0;
@@ -7107,7 +7112,8 @@ restart:
 		search_n = 0;
 		search_len = 0;
 		py_reset();
-		mode = MODE_LIST;
+		cfg_load();		/* settings, and where the user was */
+		mode = (sess_mode == 2) ? MODE_SET : MODE_LIST;
 		goto have_memory;
 		goto have_memory;
 	}
@@ -7278,6 +7284,8 @@ have_memory:
 			alpha_armed = 0;
 			py_reset();
 			gint_world_switch(GINT_CALL(fs_save_state));
+			sess_mode = (mode == MODE_VIEW) ? 1
+			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 0;
 			cfg_save();		/* so the next start knows where we were */
 		/* the OS heap outlives this instance: hand the buffers
 		   back before parking in the menu, then rebuild */
