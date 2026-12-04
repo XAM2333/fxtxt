@@ -7219,8 +7219,21 @@ have_memory:
 		open_settings();	/* the user was in the settings list */
 	if (sess_name[0] && mode == MODE_LIST) {
 		for (int i = 0; i < name_count; i++) {
-			if (is_dir[i] || strcmp(names[i], sess_name))
+			if (is_dir[i])
 				continue;
+			{	/* the OS may report the name in another case than the one we saved */
+				char const *a = names[i];
+				char const *b = sess_name;
+				int same = 1;
+				for (;; a++, b++) {
+					int ca = (*a >= 97 && *a <= 122) ? *a - 32 : *a;
+					int cb = (*b >= 97 && *b <= 122) ? *b - 32 : *b;
+					if (ca != cb) { same = 0; break; }
+					if (!ca) break;
+				}
+				if (!same)
+					continue;
+			}
 			list_sel = i;
 			build_paths();
 			cur_line = cur_col = 0;
