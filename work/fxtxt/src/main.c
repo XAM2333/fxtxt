@@ -4411,6 +4411,7 @@ static void kb_back(void)
    the frequent-character list (2) or the phrase being composed (3). */
 static void kb_back(void);
 static void set_phrase_commit(void);
+static char sess_name[40];	/* document open when we parked */
 static int cfg_save(void);
 static int ime_save(void);
 /* the word list may be called FXTXT.IME_1, FXTXT.IME_mine, WORDS.IME_a ...
@@ -4931,9 +4932,11 @@ static int ime_find(char *name, int cap)
 
 static int cfg_save(void)
 {
-	char b[64];
+	char b[96];
 	int n = snprintf(b, sizeof b, "invert=%d\nunit=%s\n",
 	                 set_inv ? 1 : 0, set_unit_lines ? "line" : "page");
+	if (sess_name[0] && n > 0 && n < (int)sizeof b)
+		n += snprintf(b + n, sizeof b - (size_t)n, "last=%s\n", sess_name);
 	return txt_save(CFG_FILE, b, n > 0 ? n : 0, CFG_ALLOC);
 }
 
@@ -4953,6 +4956,10 @@ static void cfg_load(void)
 			set_inv = atoi(p + 7) ? 1 : 0;
 		else if (!strncmp(p, "unit=", 5))
 			set_unit_lines = !strncmp(p + 5, "line", 4);
+		else if (!strncmp(p, "last=", 5)) {
+			strncpy(sess_name, p + 5, 39);
+			sess_name[39] = 0;
+		}
 		if (!keep)
 			break;
 		p = e + 1;
@@ -6954,6 +6961,8 @@ static void handle_list_key(key_event_t ev)
 			return;
 		}
 		build_paths();
+		strncpy(sess_name, names[list_sel], 39);
+		sess_name[39] = 0;
 		{
 			char full[RECENT_LEN];
 			/* recorded when the document is closed instead: writing
@@ -7184,6 +7193,24 @@ have_memory:
 	ime_load();		/* word list from \\fls0\\FXTXT.IME_1 */
 	ui_inv = set_inv;
 	app_ready = 1;
+	if (sess_name[0] && mode == MODE_LIST) {
+		for (int i = 0; i < name_count; i++) {
+			if (is_dir[i] || strcmp(names[i], sess_name))
+				continue;
+			list_sel = i;
+			build_paths();
+			cur_line = cur_col = 0;
+			view_top = hscroll = 0;
+			edit_mode = 0;
+			fbar_page = 0;
+			dirty = 0;
+			gint_world_switch(GINT_CALL(fs_read_current));
+			apply_saved_pos();
+			resume_line();
+			mode = MODE_VIEW;
+			break;
+		}
+	}
 
 	for (;;) {
 		dclear(PAPER);
@@ -7251,9 +7278,10 @@ have_memory:
 			alpha_armed = 0;
 			py_reset();
 			gint_world_switch(GINT_CALL(fs_save_state));
-			/* the OS heap outlives this instance: hand the buffers
-			   back before parking in the menu, then rebuild */
-			app_release();
+			cfg_save();		/* so the next start knows where we were */
+		/* the OS heap outlives this instance: hand the buffers
+		   back before parking in the menu, then rebuild */
+		app_release();
 			gint_osmenu();
 			gint_setrestart(1);
 			goto restart;
