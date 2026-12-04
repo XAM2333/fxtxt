@@ -275,6 +275,8 @@ static int hscroll;
 static int cur_line, cur_col;
 
 static int mode = MODE_LIST;
+static char sess_name[40];
+static int sess_mode;		/* 0 list, 1 reader, 2 settings */	/* document open when we parked */
 static int kb_page = PAGE_LOWER;
 static int kb_row, kb_col;
 static int kb_target;
@@ -3130,8 +3132,20 @@ static void draw_list(void)
 	folder = (folder && folder[1]) ? folder + 1 : "fls0";
 	snprintf(head, sizeof head, "FXTXT - %s",
 	         list_recent ? "\xBD\xFC\xC6\xDA" : folder);
+	{	/* temporary probe: what start-up really read from fxtxt.cfg */
+		char dbg[32];
+		snprintf(dbg, sizeof dbg, "m%d l%d n%d", sess_mode,
+		         (int)strlen(sess_name), name_count);
+		ui_hints("", dbg, 0);
+	}
 	ui_title(head);
 
+	{	/* temporary probe: what start-up really read from fxtxt.cfg */
+		char dbg[32];
+		snprintf(dbg, sizeof dbg, "m%d l%d n%d", sess_mode,
+		         (int)strlen(sess_name), name_count);
+		ui_hints("", dbg, 0);
+	}
 	static char const *lab_list[6] = { "\xD0\xC2\xBD\xA8", "\xB8\xC4\xC3\xFB", "", "", "", "\xB0\xEF\xD6\xFA" };
 	{
 		for (int i = 0; i < 5; i++)
@@ -4411,8 +4425,6 @@ static void kb_back(void)
    the frequent-character list (2) or the phrase being composed (3). */
 static void kb_back(void);
 static void set_phrase_commit(void);
-static char sess_name[40];
-static int sess_mode;		/* 0 list, 1 reader, 2 settings */	/* document open when we parked */
 static int cfg_save(void);
 static int ime_save(void);
 /* the word list may be called FXTXT.IME_1, FXTXT.IME_mine, WORDS.IME_a ...
