@@ -8,6 +8,7 @@
 extern const unsigned short py_off[PY_COUNT + 1];
 extern const char py_names[];
 extern const unsigned short py_start[PY_COUNT + 1];
-extern const unsigned short py_glyph[PY_CHARS];
+extern const unsigned char py_packed[];
+unsigned py_glyph_at(int i);
 
 #endif

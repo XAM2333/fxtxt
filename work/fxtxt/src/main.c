@@ -3564,7 +3564,7 @@ static int py_syllable_of(uint16_t cell)
 	for (int s = 0; s < PY_COUNT; s++) {
 		int a = py_start[s], b = py_start[s + 1];
 		for (int i = a; i < b; i++)
-			if (py_glyph[i] == g)
+			if (py_glyph_at(i) == g)
 				return s;
 	}
 	return SET_PY_NONE;
@@ -3672,7 +3672,7 @@ static void py_entries_build(void)
 		int base = py_start[py_syllable];
 		int cnt = py_start[py_syllable + 1] - base;
 		for (int i = 0; i < cnt && py_ent_count < PY_ENT_MAX; i++) {
-			uint16_t c = (uint16_t)(CELL_CJK + py_glyph[base + i]);
+			uint16_t c = (uint16_t)(CELL_CJK + py_glyph_at(base + i));
 			int dup = 0;
 			for (int k = 0; k < py_ent_count; k++) {
 				if (py_src[k] == c) {
