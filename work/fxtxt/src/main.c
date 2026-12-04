@@ -7199,6 +7199,8 @@ have_memory:
 	ime_load();		/* word list from \\fls0\\FXTXT.IME_1 */
 	ui_inv = set_inv;
 	app_ready = 1;
+	if (sess_mode == 2 && mode == MODE_LIST)
+		open_settings();	/* the user was in the settings list */
 	if (sess_name[0] && mode == MODE_LIST) {
 		for (int i = 0; i < name_count; i++) {
 			if (is_dir[i] || strcmp(names[i], sess_name))
