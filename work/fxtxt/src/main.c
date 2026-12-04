@@ -7321,6 +7321,11 @@ have_memory:
 			/* the gint heap outlives this instance: hand the buffers
 			   back or the next start cannot allocate them again */
 			app_release();
+			/* hand the machine back the way gint expects: osmenu() runs
+			   the CASIOWIN path that restores the peripherals (USB among
+			   them). It only returns if the user picks us again, and then
+			   the next line ends this instance cleanly. */
+			gint_world_switch(GINT_CALL(gint_osmenu));
 			return 0;
 		}
 		if (mode == MODE_LIST) {
