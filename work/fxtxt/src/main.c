@@ -7112,7 +7112,7 @@ restart:
 		search_n = 0;
 		search_len = 0;
 		py_reset();
-		cfg_load();		/* settings, and where the user was */
+		gint_world_switch(GINT_CALL(cfg_load));	/* settings, and where the user was */
 		mode = (sess_mode == 2) ? MODE_SET : MODE_LIST;
 		goto have_memory;
 		goto have_memory;
@@ -7288,7 +7288,7 @@ have_memory:
 			gint_world_switch(GINT_CALL(fs_save_state));
 			sess_mode = (mode == MODE_VIEW) ? 1
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 0;
-			cfg_save();		/* so the next start knows where we were */
+			gint_world_switch(GINT_CALL(cfg_save));	/* so the next start knows where we were */
 		/* the OS heap outlives this instance: hand the buffers
 		   back before parking in the menu, then rebuild */
 		app_release();
