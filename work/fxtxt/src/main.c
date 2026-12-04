@@ -7292,7 +7292,7 @@ have_memory:
 		/* the OS heap outlives this instance: hand the buffers
 		   back before parking in the menu, then rebuild */
 		app_release();
-			gint_osmenu();
+			gint_world_switch(GINT_CALL(gint_osmenu));
 			gint_setrestart(1);
 			goto restart;
 		}
