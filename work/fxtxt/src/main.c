@@ -95,36 +95,10 @@ static int set_doc;		/* a document is loaded, so insert works */
 
 
 /* Chinese punctuation, one UTF-8 sequence per grid cell (13 x 2). */
-/* Chinese punctuation as GB2312 byte pairs, one grid cell each. */
-static unsigned char const punct_gb[] = {
-	0xA3, 0xAC, 0xA1, 0xA3,
-	0xA1, 0xA2, 0xA3, 0xBF,
-	0xA3, 0xA1, 0xA3, 0xBA,
-	0xA3, 0xBB, 0xA1, 0xB0,
-	0xA1, 0xB1, 0xA1, 0xAE,
-	0xA1, 0xAF, 0xA3, 0xA8,
-	0xA3, 0xA9, 0xA1, 0xB6,
-	0xA1, 0xB7, 0xA1, 0xB4,
-	0xA1, 0xB5, 0xA1, 0xAD,
-	0xA1, 0xAA, 0xA1, 0xA4,
-	0xA1, 0xBE, 0xA1, 0xBF,
-	0xA1, 0xC0, 0xA1, 0xC1,
-	0xA1, 0xDE, 0xA1, 0xDF,
-	0xA1, 0xE0, 0xA1, 0xE1,
-};
-#define PUNCT_COUNT ((int)(sizeof punct_gb) / 2)
+/* The symbol screens come from sym_cell[] below: only cells that really have
+   a glyph, packed densely so the grid has no blank boxes. */
 
-/* 鈶?.鈶?and the arrows share the grid layout of punct_gb */
-static unsigned char const numcirc_gb[] = {
-	0xA2, 0xD9, 0xA2, 0xDA, 0xA2, 0xDB, 0xA2, 0xDC, 0xA2, 0xDD,
-	0xA2, 0xDE, 0xA2, 0xDF, 0xA2, 0xE0, 0xA2, 0xE1, 0xA2, 0xE2,
-};
-static unsigned char const arrow_gb[] = {
-	0xA1, 0xFB, 0xA1, 0xFC, 0xA1, 0xFA, 0xA1, 0xFD,
-	0xA1, 0xF0, 0xA1, 0xF1, 0xA1, 0xF2, 0xA1, 0xF3,
-};	/* left up right down, then circle, disc, target, diamond */	/* ← ↑ → ↓ ○ ● ◎ ◇ */
-static unsigned char const *sym_tab = punct_gb;	/* the grid on screen */
-static int sym_n = PUNCT_COUNT;
+static int sym_n = 65;		/* cells on the current screen */
 #define SYM_ROWS 5		/* 13 x 5 cells fill the content area */
 #define SYM_PER 65		/* 13 columns x 5 rows, one screen */
 #define SYM_TOTAL 846		/* rows A1..A9 of GB2312, all symbols */
@@ -424,6 +398,15 @@ static void ink(int x, int y)
 		px_on(x, y);
 }
 
+static void blit_cjk7(int x, int y, unsigned char const *g, int invert)
+{
+	for (int r = 0; r < CJK_ROWS; r++) {
+		unsigned b = g[r];
+		for (int c = 0; c < 8; c++)
+			put_px(x + c, y + r, (b >> (7 - c)) & 1, invert);
+	}
+}
+
 static void blit8(int x, int y, unsigned char const *g, int invert)
 {
 	for (int r = 0; r < 8; r++) {
@@ -460,7 +443,7 @@ static void draw_cell(int x, int y, uint16_t cell, int invert)
 			for (int c = 0; c < 8; c++)
 				ink(x + c, y + r);
 	}
-	blit8(x, y, font_cjk8[g], invert);
+	blit_cjk7(x, y, font_cjk8[g], invert);
 }
 
 /* Proportional advance of one cell, in pixels. */
@@ -3774,7 +3757,7 @@ static uint16_t punct_cell(int n)
 
 /*=== search prompt ========================================================*/
 
-/* The punctuation grid is 13 cells wide but only PUNCT_COUNT cells exist, and
+/* The symbol grid is 13 cells wide; only the cells of the screen exist, and
    the last row is two cells short.  Column arithmetic therefore walked off the
    end of the table (bug 23) and could never reach 第三行 or ♂ (bug 24).  The
    cursor walks the cells that really exist, in reading order. */
