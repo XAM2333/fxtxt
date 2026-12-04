@@ -7277,10 +7277,10 @@ have_memory:
 			continue;
 		}
 		if (ev.key == KEY_MENU) {
-			/* The OS's USB dialog only appears in the main menu, and an
-			   add-in cannot see the cable. So MENU parks us in the OS
-			   menu (state kept); picking FXTXT there returns right
-			   here, making "MENU, plug in, LINK" the USB workflow. */
+			/* gint_osmenu() does not come back on this unit, so treat MENU
+			   as a clean exit: remember the document and the screen on
+			   disk, then let the add-in end. The next start reads them and
+			   puts the user right back where they were. */
 			alpha_lock = 0;
 			shift_armed = 0;
 			alpha_armed = 0;
@@ -7288,13 +7288,8 @@ have_memory:
 			gint_world_switch(GINT_CALL(fs_save_state));
 			sess_mode = (mode == MODE_VIEW) ? 1
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 0;
-			gint_world_switch(GINT_CALL(cfg_save));	/* so the next start knows where we were */
-		/* the OS heap outlives this instance: hand the buffers
-		   back before parking in the menu, then rebuild */
-		app_release();
-			gint_osmenu();
-			gint_setrestart(1);
-			goto restart;
+			gint_world_switch(GINT_CALL(cfg_save));
+			return 0;
 		}
 		if (mode == MODE_LIST) {
 			handle_list_key(ev);
