@@ -7298,8 +7298,8 @@ have_memory:
 			alpha_armed = 0;
 			py_reset();
 			gint_world_switch(GINT_CALL(fs_save_state));
-			sess_mode = (mode == MODE_VIEW) ? 1
-			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 0;
+			sess_mode = (mode == MODE_LIST) ? 0
+			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 1;
 			gint_world_switch(GINT_CALL(cfg_save));
 			/* the gint heap outlives this instance: hand the buffers
 			   back or the next start cannot allocate them again */
