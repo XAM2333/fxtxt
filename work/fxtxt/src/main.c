@@ -7289,6 +7289,9 @@ have_memory:
 			sess_mode = (mode == MODE_VIEW) ? 1
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 0;
 			gint_world_switch(GINT_CALL(cfg_save));
+			/* the gint heap outlives this instance: hand the buffers
+			   back or the next start cannot allocate them again */
+			app_release();
 			return 0;
 		}
 		if (mode == MODE_LIST) {
