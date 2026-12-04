@@ -7211,6 +7211,10 @@ have_memory:
 	ime_load();		/* word list from \\fls0\\FXTXT.IME_1 */
 	ui_inv = set_inv;
 	app_ready = 1;
+	/* the listing used to be filled by read_state(); with the old state file
+	   retired nothing has asked the file system yet, so the restore below
+	   would look at an empty list */
+	gint_world_switch(GINT_CALL(fs_list_dir));
 	if (sess_mode == 2 && mode == MODE_LIST)
 		open_settings();	/* the user was in the settings list */
 	if (sess_name[0] && mode == MODE_LIST) {
