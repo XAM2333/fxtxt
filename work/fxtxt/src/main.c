@@ -3609,47 +3609,57 @@ static void py_cache_lists(void)
 #undef PY_LOOKUP
 }
 
-/* typed letters are a prefix of the phrase's initials */
-static int phr_initials_hit(int w)
+/* A stored phrase goes to the head of the candidate list when the typed
+   letters are either
+     - the first letters of at least two of its characters, or
+     - the whole pinyin of the first character and a part of the next one. */
+static int phr_hit(int w)
 {
-	int k = 0;
-	for (int c = 0; c < set_phr_len[w]; c++) {
+	if (py_len < 2)
+		return 0;
+	/* rule 1: two or more initials */
+	int n = 0;
+	for (int c = 0; c < set_phr_len[w] && n < py_len; c++) {
 		int s = phr_py[w][c];
 		if (s < 0)
 			return 0;
-		if (k >= py_len)
-			return 1;
-		if (py_names[py_off[s]] != py_buf[k])
-			return 0;
-		k++;
+		if (py_names[py_off[s]] != py_buf[n])
+			break;
+		n++;
 	}
-	return k >= py_len;
-}
-
-/* typed letters are a prefix of the phrase's full pinyin */
-static int phr_full_hit(int w)
-{
+	if (n >= 2 && n == py_len)
+		return 1;
+	/* rule 2: one full syllable, then part of the next */
 	int k = 0;
 	for (int c = 0; c < set_phr_len[w]; c++) {
 		int s = phr_py[w][c];
 		if (s < 0)
 			return 0;
 		char const *nm = py_names + py_off[s];
+		int start = k;
 		for (int i = 0; nm[i]; i++) {
 			if (k >= py_len)
-				return 1;
+				return c >= 1 && (k > start || c >= 2);
 			if (nm[i] != py_buf[k])
 				return 0;
 			k++;
 		}
 	}
-	return k >= py_len;
+	return k >= py_len;	/* the whole phrase was typed */
 }
 
 static void py_entries_build(void)
 {
 	py_ent_count = 0;
-	/* the user's own characters come first, in list order */
+	/* a phrase matching the typed letters heads the list */
+	if (py_len >= 2) {
+		for (int w = 0; w < set_phr_n && py_ent_count < PY_ENT_MAX; w++) {
+			if (set_phr_len[w] < 1 || !phr_hit(w))
+				continue;
+			py_src[py_ent_count++] = (uint16_t)(PY_ENT_PHRASE | w);
+		}
+	}
+	/* then the user's own characters, in list order */
 	if (py_syllable >= 0) {
 		for (int i = 0; i < set_char_n && py_ent_count < PY_ENT_MAX; i++) {
 			if (set_char_py[i] != py_syllable)
@@ -3657,16 +3667,7 @@ static void py_entries_build(void)
 			py_src[py_ent_count++] = set_chars[i];
 		}
 	}
-	/* stored phrases need two or more letters before they show up */
-	if (py_len >= 2) {
-		for (int w = 0; w < set_phr_n && py_ent_count < PY_ENT_MAX; w++) {
-			if (set_phr_len[w] < 1)
-				continue;
-			if (!phr_initials_hit(w) && !phr_full_hit(w))
-				continue;
-			py_src[py_ent_count++] = (uint16_t)(PY_ENT_PHRASE | w);
-		}
-	}
+
 	/* then the syllable's own glyphs, minus the ones already on top */
 	if (py_syllable >= 0) {
 		int base = py_start[py_syllable];
