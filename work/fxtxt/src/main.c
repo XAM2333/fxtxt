@@ -3354,6 +3354,12 @@ static void draw_view(void)
 			snprintf(info, sizeof info, "%d/%d", pg, tp);
 		}
 	}
+	{	/* temporary: report what start-up restored, the reader shows it too */
+		char dbg[10];
+		snprintf(dbg, sizeof dbg, " m%d", sess_mode);
+		if (info[0] && (int)strlen(info) < (int)sizeof info - 6)
+			strcat(info, dbg);
+	}
 	ui_reserve_w = info[0] ? ui_width(info) + 4 : (edit_mode ? 46 : 0);
 
 	char head[40];
