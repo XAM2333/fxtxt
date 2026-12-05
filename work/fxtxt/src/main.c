@@ -1505,11 +1505,12 @@ static int rec_n;
 
 /*=== buffer lifetime ======================================================
 
-   With gint_setrestart(1) the add-in can be parked in the OS menu and come
-   back. On this model the image (and .bss) is rebuilt on the way in while the
-   heap keeps what the previous instance allocated, so everything must be
-   handed back before control returns to the OS, otherwise the next launch
-   starts with the memory already gone. */
+   Every launch is a cold start: MENU saves the profile and ends the add-in,
+   so the heap is rebuilt by the OS and the buffers below are allocated fresh.
+   app_release() exists for the power-off path and for a relaunch inside the
+   same image; do not trust the old "image is parked" comments, they were
+   written for a gint_setrestart(1) experiment that made the add-in deaf to the
+   keypad after the menu. */
 
 static void app_release(void)
 {
@@ -7111,15 +7112,15 @@ static key_event_t next_event(void)
 
 int main(void)
 {
-	gint_setrestart(1);
+	gint_setrestart(0);
 
 restart:
 	;
 	int reentry = app_ready || root_dev[0];
 
 	if (cells) {
-		/* re-entered from the main menu: the buffers from the previous run
-		   are still allocated (the add-in image is kept), keep them, but
+		/* a relaunch inside the same image: the buffers are still here,
+		   keep them, but
 		   start the listing at the root folder again */
 		/* stay in the folder that was open when the menu key was hit */
 		if (name_count == 0 && cur_dir[0])
@@ -7336,11 +7337,15 @@ have_memory:
 			sess_mode = (mode == MODE_LIST) ? 0
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 1;
 			gint_world_switch(GINT_CALL(cfg_save));
-			/* the gint heap outlives this instance, but freeing the
-			   buffers here crashed the resumed image on its first key
-			   press, so keep them and restart the loop instead */
-			gint_world_switch(GINT_CALL(gint_osmenu));
-			goto restart;
+			/* Resuming the image after the OS menu left the add-in deaf
+			   to the keypad, and returning without clearing left a white
+			   screen behind. So: clear the frame, release nothing, and let
+			   the add-in end. The next launch is a cold start (which is the
+			   path that works) and reads the document back from the cfg. */
+			dclear(PAPER);
+			dupdate();
+			gint_setrestart(0);
+			return 0;
 		}
 		if (mode == MODE_LIST) {
 			handle_list_key(ev);
