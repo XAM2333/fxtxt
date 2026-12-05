@@ -3132,8 +3132,7 @@ static void draw_list(void)
 	char head[24];
 	char const *folder = strrchr(cur_dir, '/');
 	folder = (folder && folder[1]) ? folder + 1 : "fls0";
-	snprintf(head, sizeof head, "h%d n%d %s",
-	         restore_hit, name_count,
+	snprintf(head, sizeof head, "FXTXT - %s",
 	         list_recent ? "\xBD\xFC\xC6\xDA" : folder);
 	{	/* temporary probe: what start-up really read from fxtxt.cfg */
 		char dbg[32];
@@ -4957,10 +4956,6 @@ static int cfg_save(void)
 	char b[96];
 	int n = snprintf(b, sizeof b, "invert=%d\nunit=%s\n",
 	                 set_inv ? 1 : 0, set_unit_lines ? "line" : "page");
-	if (n > 0 && n < (int)sizeof b)
-		n += snprintf(b + n, sizeof b - (size_t)n, "mode=%d\n", sess_mode);
-	if (sess_name[0] && n > 0 && n < (int)sizeof b)
-		n += snprintf(b + n, sizeof b - (size_t)n, "last=%s\n", sess_name);
 	return txt_save(CFG_FILE, b, n > 0 ? n : 0, CFG_ALLOC);
 }
 
