@@ -275,6 +275,7 @@ static int hscroll;
 static int cur_line, cur_col;
 
 static int mode = MODE_LIST;
+static int restore_hit;	/* 1-based index the restore matched, 0 none */
 static char sess_name[40];
 static int sess_mode;		/* 0 list, 1 reader, 2 settings */	/* document open when we parked */
 static int kb_page = PAGE_LOWER;
@@ -3130,21 +3131,22 @@ static void draw_list(void)
 	char head[24];
 	char const *folder = strrchr(cur_dir, '/');
 	folder = (folder && folder[1]) ? folder + 1 : "fls0";
-	snprintf(head, sizeof head, "FXTXT - %s",
+	snprintf(head, sizeof head, "h%d n%d %s",
+	         restore_hit, name_count,
 	         list_recent ? "\xBD\xFC\xC6\xDA" : folder);
 	{	/* temporary probe: what start-up really read from fxtxt.cfg */
 		char dbg[32];
-		snprintf(dbg, sizeof dbg, "m%d l%d n%d", sess_mode,
-		         (int)strlen(sess_name), name_count);
-		ui_hints("", dbg, 0);
+		snprintf(dbg, sizeof dbg, "m%d n%d h%d", sess_mode,
+		         name_count, restore_hit);
+		dbg[0] = 0;
 	}
 	ui_title(head);
 
 	{	/* temporary probe: what start-up really read from fxtxt.cfg */
 		char dbg[32];
-		snprintf(dbg, sizeof dbg, "m%d l%d n%d", sess_mode,
-		         (int)strlen(sess_name), name_count);
-		ui_hints("", dbg, 0);
+		snprintf(dbg, sizeof dbg, "m%d n%d h%d", sess_mode,
+		         name_count, restore_hit);
+		dbg[0] = 0;
 	}
 	static char const *lab_list[6] = { "\xD0\xC2\xBD\xA8", "\xB8\xC4\xC3\xFB", "", "", "", "\xB0\xEF\xD6\xFA" };
 	{
@@ -3356,7 +3358,7 @@ static void draw_view(void)
 	}
 	{	/* temporary: report what start-up restored, the reader shows it too */
 		char dbg[10];
-		snprintf(dbg, sizeof dbg, " m%d", sess_mode);
+		dbg[0] = 0;
 		if (info[0] && (int)strlen(info) < (int)sizeof info - 6)
 			strcat(info, dbg);
 	}
@@ -7109,7 +7111,7 @@ static key_event_t next_event(void)
 
 int main(void)
 {
-	gint_setrestart(0);
+	gint_setrestart(1);
 
 restart:
 	;
@@ -7250,6 +7252,7 @@ have_memory:
 					continue;
 			}
 			list_sel = i;
+			restore_hit = i + 1;
 			build_paths();
 			cur_line = cur_col = 0;
 			view_top = hscroll = 0;
@@ -7320,9 +7323,7 @@ have_memory:
 			open_settings();
 			continue;
 		}
-		static int ev_count;
-		ev_count++;
-		if (ev.key == KEY_MENU && ev_count > 12) {
+		if (ev.key == KEY_MENU) {
 			/* gint_osmenu() does not come back on this unit, so treat MENU
 			   as a clean exit: remember the document and the screen on
 			   disk, then let the add-in end. The next start reads them and
@@ -7335,10 +7336,11 @@ have_memory:
 			sess_mode = (mode == MODE_LIST) ? 0
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 1;
 			gint_world_switch(GINT_CALL(cfg_save));
-			/* the gint heap outlives this instance: hand the buffers
-			   back or the next start cannot allocate them again */
-			app_release();
-			return 0;	/* a plain exit: gint unloads the add-in */
+			/* the gint heap outlives this instance, but freeing the
+			   buffers here crashed the resumed image on its first key
+			   press, so keep them and restart the loop instead */
+			gint_world_switch(GINT_CALL(gint_osmenu));
+			goto restart;
 		}
 		if (mode == MODE_LIST) {
 			handle_list_key(ev);
