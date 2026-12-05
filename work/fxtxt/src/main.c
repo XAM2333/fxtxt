@@ -7112,7 +7112,7 @@ static key_event_t next_event(void)
 
 int main(void)
 {
-	gint_setrestart(0);
+	gint_setrestart(1);
 
 restart:
 	;
@@ -7325,32 +7325,21 @@ have_memory:
 			continue;
 		}
 		if (ev.key == KEY_MENU) {
-			/* gint_osmenu() does not come back on this unit, so treat MENU
-			   as a clean exit: remember the document and the screen on
-			   disk, then let the add-in end. The next start reads them and
-			   puts the user right back where they were. */
+			/* The OS's USB dialog only appears in the main menu, and an
+			   add-in cannot see the cable. So MENU parks us in the OS
+			   menu (state kept); picking FXTXT there returns right
+			   here, making "MENU, plug in, LINK" the USB workflow. */
 			alpha_lock = 0;
 			shift_armed = 0;
 			alpha_armed = 0;
 			py_reset();
 			gint_world_switch(GINT_CALL(fs_save_state));
-			sess_mode = (mode == MODE_LIST) ? 0
-			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 1;
-			/* No cfg_save() here: writing to \fls0 on the way out is what
-			   corrupted the volume before (white screen, then the add-in
-			   list loses entries). The position is already in the per
-			   document .pos file, so leaving does not touch the disk. */
-			/* Resuming the image after the OS menu left the add-in deaf
-			   to the keypad, and returning without clearing left a white
-			   screen behind. So: clear the frame, release nothing, and let
-			   the add-in end. The next launch is a cold start (which is the
-			   path that works) and reads the document back from the cfg. */
-			/* hand every heap block back: the heap outlives the add-in, so
-			   leaving the buffers behind made the next launch fail to
-			   allocate and exit on a white screen */
+			/* the OS heap outlives this instance: hand the buffers
+			   back before parking in the menu, then rebuild */
 			app_release();
-			gint_setrestart(0);
-			return 0;
+			gint_osmenu();
+			gint_setrestart(1);
+			goto restart;
 		}
 		if (mode == MODE_LIST) {
 			handle_list_key(ev);
