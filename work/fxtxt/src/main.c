@@ -7336,7 +7336,10 @@ have_memory:
 			gint_world_switch(GINT_CALL(fs_save_state));
 			sess_mode = (mode == MODE_LIST) ? 0
 			            : (mode >= MODE_SET && mode <= MODE_SET_ABOUT) ? 2 : 1;
-			gint_world_switch(GINT_CALL(cfg_save));
+			/* No cfg_save() here: writing to \fls0 on the way out is what
+			   corrupted the volume before (white screen, then the add-in
+			   list loses entries). The position is already in the per
+			   document .pos file, so leaving does not touch the disk. */
 			/* Resuming the image after the OS menu left the add-in deaf
 			   to the keypad, and returning without clearing left a white
 			   screen behind. So: clear the frame, release nothing, and let
