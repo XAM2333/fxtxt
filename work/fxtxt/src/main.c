@@ -7109,7 +7109,7 @@ static key_event_t next_event(void)
 
 int main(void)
 {
-	gint_setrestart(1);
+	gint_setrestart(0);
 
 restart:
 	;
