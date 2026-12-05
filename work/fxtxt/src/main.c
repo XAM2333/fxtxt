@@ -7342,8 +7342,10 @@ have_memory:
 			   screen behind. So: clear the frame, release nothing, and let
 			   the add-in end. The next launch is a cold start (which is the
 			   path that works) and reads the document back from the cfg. */
-			dclear(PAPER);
-			dupdate();
+			/* hand every heap block back: the heap outlives the add-in, so
+			   leaving the buffers behind made the next launch fail to
+			   allocate and exit on a white screen */
+			app_release();
 			gint_setrestart(0);
 			return 0;
 		}
