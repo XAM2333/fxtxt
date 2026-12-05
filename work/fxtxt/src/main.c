@@ -7320,7 +7320,9 @@ have_memory:
 			open_settings();
 			continue;
 		}
-		if (ev.key == KEY_MENU) {
+		static int ev_count;
+		ev_count++;
+		if (ev.key == KEY_MENU && ev_count > 12) {
 			/* gint_osmenu() does not come back on this unit, so treat MENU
 			   as a clean exit: remember the document and the screen on
 			   disk, then let the add-in end. The next start reads them and
