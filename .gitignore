@@ -60,3 +60,8 @@ PHYSIUM.g1a
 PythonEx.g1a
 dsh-session-*.zip
 out/shots/
+
+# ---- 本地参考图与字体（不上传） ----
+符号界面.png
+monaco.ttf
+liang_*.png

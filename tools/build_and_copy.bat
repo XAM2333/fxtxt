@@ -11,6 +11,9 @@ set OUT=%ROOT%\out
 set TMPD=%ROOT%\.tmp
 set TMP=%TMPD%
 set TEMP=%TMPD%
+rem Keep the staged sources and objects next to the project instead of filling
+rem the system drive; build-native.py honours this variable.
+set FXIDE_NATIVE_WORK=%TMPD%\native-work
 
 python "%SDK%\service\build-native.py" "%SDK%" "%PROJ%" "%PROJ%\out" Release
 if errorlevel 1 goto fail
