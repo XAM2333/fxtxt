@@ -1812,11 +1812,15 @@ static void fs_list_dir_depth(int depth)
 		if (base[0] && strcmp(base, ".") && strcmp(base, "..")) {
 			int dir = (info.type == BFile_Type_Directory);
 			int txt = fc_is_txt(found);
-			if (!dir && !txt) {
-				/* the search API may mislabel folders: check properly */
+			/* Trust the search API when it says "plain file": an
+			   BFile_Ext_Stat per entry was what made entering a folder
+			   slow. Only entries the API cannot classify get a stat. */
+			if (info.type != BFile_Type_File && info.type != BFile_Type_Directory
+			    && info.type != BFile_Type_Dot && info.type != BFile_Type_DotDot) {
 				int type = -1;
 				dir = path_is_dir(base, &type);
 			}
+			(void)txt;
 			if (dir || txt)
 				add_entry(base, dir, found);
 		}
