@@ -3212,7 +3212,7 @@ enum {
 	A_EDIT, A_FIND, A_BOOK, A_HELP,			/* reading page */
 	A_HIT_PREV, A_HIT_NEXT, A_HIT_QUERY, A_HIT_CLOSE,	/* result list */
 	A_SAVE, A_LEAVE, A_CAPS, A_PUNCT, A_CN, A_PAGE, A_UNDO, A_GOTO,
-	A_SET, A_REDO, A_MARK, A_PASTE, A_COPY, A_CUT, A_SEL_EXIT
+	A_SET, A_REDO, A_MARK, A_PASTE, A_COPY, A_CUT, A_SEL_EXIT, A_TOWORDS
 };
 
 static int sel_mode;			/* 1 while the 框选 bar is up */
@@ -3224,7 +3224,7 @@ static unsigned char const fk_act[FS_N][6] = {
 	{ A_SAVE,     A_LEAVE,    A_CAPS,      A_PUNCT, A_CN,        A_PAGE },
 	{ A_UNDO,     A_REDO,     A_MARK,      A_PASTE, A_HELP,      A_PAGE },
 	{ A_SET,      A_FIND,     A_GOTO,      A_NONE,  A_NONE,      A_PAGE },
-	{ A_COPY,     A_CUT,      A_NONE,      A_NONE,  A_NONE,      A_SEL_EXIT },
+	{ A_COPY,     A_CUT,      A_TOWORDS,   A_NONE,  A_NONE,      A_SEL_EXIT },
 };
 
 static char const *fk_lab[FS_N][6] = {
@@ -3233,7 +3233,7 @@ static char const *fk_lab[FS_N][6] = {
 	{ "\xB1\xA3\xB4\xE6", "\xCD\xCB\xB3\xF6", "\xB4\xF3\xD0\xB4", "\xB7\xFB\xBA\xC5", "\xD6\xD0\xD3\xA2", "\xB7\xAD\xD2\xB3" },
 	{ "\xB3\xB7\xCF\xFA", "\xD6\xD8\xD7\xF6", "\xBF\xF2\xD1\xA1", "\xD5\xB3\xCC\xF9", "\xB0\xEF\xD6\xFA", "\xB7\xAD\xD2\xB3" },
 	{ "\xC9\xE8\xD6\xC3", "\xB2\xE9\xD5\xD2", "\xCC\xF8\xD7\xAA", 0, 0, 0 },
-	{ "\xB8\xB4\xD6\xC6", "\xBC\xF4\xC7\xD0", 0, 0, 0, "\xCD\xCB\xB3\xF6" },
+	{ "\xB8\xB4\xD6\xC6", "\xBC\xF4\xC7\xD0", "\xB4\xE6\xB4\xCA", 0, 0, "\xCD\xCB\xB3\xF6" },
 };
 
 static int fk_state(void)
@@ -6215,6 +6215,48 @@ static void handle_view_key(key_event_t ev)
 		case A_CUT:
 			sel_copy(1);
 			return;
+		case A_TOWORDS: {
+			int a, c, n = 0, dup = 0;
+			uint16_t tmp[SET_PHR_LEN];
+			sel_range(&a, &c);
+			for (int i = a; i < c && n < SET_PHR_LEN; i++) {
+				uint16_t cell = cells[i];
+				if (cell == CELL_NL)
+					continue;
+				tmp[n++] = cell;
+			}
+			if (n <= 0) {
+				snprintf(status_msg, sizeof status_msg, "%s", "\xC3\xBB\xD3\xD0\xD1\xA1\xD6\xD0");
+				sel_copy(0);
+				return;
+			}
+			if (n == 1) {
+				for (int i = 0; i < set_char_n; i++)
+					if (set_chars[i] == tmp[0])
+						dup = 1;
+				if (!dup && set_char_n < SET_CHAR_MAX) {
+					set_chars[set_char_n++] = tmp[0];
+					ime_dirty = 1;
+				}
+			} else {
+				for (int i = 0; i < set_phr_n; i++)
+					if (set_phr_len[i] == n
+					    && !memcmp(set_phrs[i], tmp, (size_t)n * 2))
+						dup = 1;
+				if (!dup && set_phr_n < SET_PHR_MAX) {
+					for (int j = 0; j < n; j++)
+						set_phrs[set_phr_n][j] = tmp[j];
+					set_phr_len[set_phr_n++] = n;
+					ime_dirty = 1;
+				}
+			}
+			snprintf(status_msg, sizeof status_msg, "%s", n == 1
+			         ? (dup ? "\xD2\xD1\xCA\xC7\xB3\xA3\xD3\xC3\xD7\xD6" : "\xD2\xD1\xB4\xE6\xCE\xAA\xB3\xA3\xD3\xC3\xD7\xD6")
+			         : (dup ? "\xD2\xD1\xD4\xDA\xC1\xD0\xB1\xED\xD6\xD0" : "\xD2\xD1\xB4\xE6\xCE\xAA\xB3\xA3\xD3\xC3\xB4\xCA"));
+			sel_copy(0);
+			return;
+		}
+
 		case A_SEL_EXIT:
 			sel_exit();
 			return;
