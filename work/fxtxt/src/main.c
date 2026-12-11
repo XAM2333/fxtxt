@@ -5325,7 +5325,7 @@ static void draw_set_about(void)
 	ui_no_cups = 1;
 	ui_info_right = 0;
 	ui_title("\xB9\xD8\xD3\xDA");
-	draw_ui(2, CONTENT_Y + 1, "FXTXT  1.2.0", 0);
+	draw_ui(2, CONTENT_Y + 1, "FXTXT  1.3.0", 0);
 	draw_ui(2, CONTENT_Y + 11, "\xC9\xE8\xD6\xC3\x20\x66\x78\x74\x78\x74\x2E\x63\x66\x67", 0);
 	draw_ui(2, CONTENT_Y + 21, "\xD7\xD6\xB4\xCA\x20\x2A\x2E\x69\x6D\x65\x2A", 0);
 	draw_ui(2, CONTENT_Y + 31, "\x45\x58\x49\x54\x20\xB7\xB5\xBB\xD8", 0);
