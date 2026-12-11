@@ -4802,7 +4802,7 @@ static int gb_cells(char const *s, uint16_t *out, int cap)
    yet, because recreating files in \fls0 has dropped the add-in list here. */
 
 #define CFG_FILE "FXTXT.cfg"
-#define IME_FILE "FXTXT.ime1"	/* created when no *.IME_* exists yet */
+#define IME_FILE "1.ime"	/* created when no *.IME_* exists yet */
 #define IME_PAT  "*.IME_*"	/* any suffix after the underscore */
 #define IME_MAGIC "FIM1"
 #define CFG_ALLOC 32		/* a few dozen bytes is all the settings need */
@@ -4900,22 +4900,15 @@ static int txt_save(char const *name, char const *data, int len, int alloc)
 
 static int ime_is_ime_name(char const *s)
 {
-	/* does the name contain ".IME_" in any case? */
-	for (int i = 0; s[i]; i++) {
-		static char const w[] = ".IME_";
-		int k = 0;
-		while (w[k] && s[i + k]) {
-			char c = s[i + k];
-			if (c >= 'a' && c <= 'z')
-				c = (char)(c - 32);
-			if (c != w[k])
-				break;
-			k++;
-		}
-		if (!w[k])
-			return 1;
-	}
-	return 0;
+	int i = 0;
+
+	while (s[i] >= '0' && s[i] <= '9')
+		i++;
+	if (i == 0)
+		return 0;
+	return s[i] == '.' && (s[i + 1] == 'i' || s[i + 1] == 'I')
+	    && (s[i + 2] == 'm' || s[i + 2] == 'M')
+	    && (s[i + 3] == 'e' || s[i + 3] == 'E') && s[i + 4] == 0;
 }
 
 static int ime_find(char *name, int cap)
@@ -5004,21 +4997,18 @@ static void cell_to_gb(uint16_t cell, char *out)
 static int ime_save(void)
 {
 	/* One volume per group of entries: FIM1 | nchars | u16[nchars] |
-	   nwords | (u8 n | u16[n]) * nwords.  A volume is only ~64 bytes, so a
-	   full list spills into FXTXT.IME_2, .IME_3 ... instead of dropping
-	   entries. */
-	unsigned char b[IME_ALLOC];
+	   nwords | (u8 n | u16[n]) * nwords.  A volume is ~64 bytes, so a full
+	   list spills into 2.ime, 3.ime ... instead of dropping entries. */
+	unsigned char b[IME_ALLOC], old[IME_ALLOC];
 	char name[40];
-	int ci = 0, pi = 0, vol = 0, ok = 0;
+	int ci = 0, pi = 0, vol = 0, is_last = 0;
 	static unsigned last_hash;
 	unsigned hash = 2166136261u;
 
-	/* nothing to store: do not touch the volume at all */
 	if (set_char_n == 0 && set_phr_n == 0) {
 		last_hash = 0;
 		return 0;
 	}
-	/* same content as the last save? then there is no reason to write either */
 	for (int i = 0; i < set_char_n; i++)
 		hash = (hash ^ set_chars[i]) * 16777619u;
 	for (int i = 0; i < set_phr_n; i++)
@@ -5028,7 +5018,7 @@ static int ime_save(void)
 	if (hash == last_hash)
 		return 0;
 
-	do {
+	while (!is_last && vol < 8) {
 		int n = 4;
 		int slot, ph, cn = 0, pn = 0;
 
@@ -5059,23 +5049,19 @@ static int ime_save(void)
 			pn++;
 		}
 		b[ph] = (unsigned char)pn;
+		is_last = (ci >= set_char_n && pi >= set_phr_n);
 
 		vol++;
-		if (vol == 1) {
-			if (!ime_name[0])
-				snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
-			snprintf(name, sizeof name, "%s", ime_name);
-		} else {
-			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
-		}
-		ok = txt_save(name, (char const *)b, n, IME_VOL_ALLOC);
-		if (ok) {
-			last_hash = hash;
-			return ok;
-		}
-	} while (ci < set_char_n || pi < set_phr_n);
-
-	return ok;
+		snprintf(name, sizeof name, "%d.ime", vol);
+		/* a rewrite is what hurts the volume: skip identical files */
+		if (txt_load(name, (char *)old, sizeof old) == n
+		    && !memcmp(old, b, (size_t)n))
+			continue;
+		if (txt_save(name, (char const *)b, n, IME_VOL_ALLOC) != 0)
+			return -1;
+	}
+	last_hash = hash;
+	return 0;
 }
 
 static void ime_load_text(char *b)
@@ -5145,29 +5131,19 @@ static void ime_load_bin(unsigned char const *b, int n)
 static void ime_load(void)
 {
 	unsigned char b[IME_ALLOC];
-	char name[40];
-
-	if (!ime_name[0] && ime_find(ime_name, sizeof ime_name) < 0)
-		snprintf(ime_name, sizeof ime_name, "%s", IME_FILE);
+	char nm[40];
 
 	for (int vol = 1; vol <= 8; vol++) {
 		int n;
 
-		if (vol == 1)
-			snprintf(name, sizeof name, "%s", ime_name);
-		else
-			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
-		n = txt_load(name, (char *)b, sizeof b);
-		if (n <= 0 && vol > 1) {
-			snprintf(name, sizeof name, "FXTXT.ime%d", vol);
-			n = txt_load(name, (char *)b, sizeof b);
-		}
+		snprintf(nm, sizeof nm, "%d.ime", vol);
+		n = txt_load(nm, (char *)b, sizeof b);
 		if (n <= 0)
 			break;
 		if (n >= 8 && !memcmp(b, IME_MAGIC, 4))
 			ime_load_bin(b, n);
 		else
-			ime_load_text((char *)b);	/* plain text still works */
+			ime_load_text((char *)b);
 		if (set_char_n >= SET_CHAR_MAX && set_phr_n >= SET_PHR_MAX)
 			break;
 	}
@@ -5359,7 +5335,7 @@ static void draw_set_inv(void)
 	ui_clip_x = 128;
 	ui_no_cups = 0;
 	ui_info_right = 0;
-	set_bar("\xB9\xD8", "\xBF\xAA", 0, "\xB0\xEF\xD6\xFA");
+	set_bar("\xB9\xD8", "\xBF\xAA", 0, "\xB1\xA3\xB4\xE6");
 	ui_title("\xCF\xD4\xCA\xBE\xB7\xB4\xC9\xAB");
 	draw_ui(2, CONTENT_Y + 1, "\xCF\xD4\xCA\xBE\xB7\xB4\xC9\xAB", 0);
 	draw_ui(2, CONTENT_Y + 13, set_inv ? "\xB5\xB1\xC7\xB0\x20\xBF\xAA" : "\xB5\xB1\xC7\xB0\x20\xB9\xD8", 0);
@@ -5373,7 +5349,7 @@ static void draw_set_unit(void)
 	ui_clip_x = 128;
 	ui_no_cups = 0;
 	ui_info_right = 0;
-	set_bar("\xD2\xB3", "\xD0\xD0", 0, "\xB0\xEF\xD6\xFA");
+	set_bar("\xD2\xB3", "\xD0\xD0", 0, "\xB1\xA3\xB4\xE6");
 	ui_title("\xBC\xC6\xCA\xFD\xB5\xA5\xCE\xBB");
 	draw_ui(2, CONTENT_Y + 1, "\xD4\xC4\xB6\xC1\xD2\xB3\xBC\xC6\xCA\xFD", 0);
 	draw_ui(2, CONTENT_Y + 13, set_unit_lines ? "\xB5\xB1\xC7\xB0\x20\xD0\xD0" : "\xB5\xB1\xC7\xB0\x20\xD2\xB3", 0);
