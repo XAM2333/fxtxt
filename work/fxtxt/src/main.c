@@ -923,6 +923,11 @@ static int line_count(void)
 
 static void fs_list_dir(void);
 
+/* Set when something on disk may have changed (create, rename, delete,
+   sample file).  Returning from a document only rewrote that same file, so
+   the listing in memory is still valid and the slow re-scan can be skipped. */
+static int list_dirty = 1;
+
 /* Set once the volume has been probed and the first listing is in memory.
    The add-in image (and therefore this flag) survives a menu exit, so a
    re-entry can skip the slow probe and show the previous screen at once. */
@@ -1730,6 +1735,7 @@ static void fs_list_dir(void)
 {
 	normalise_cur_dir();
 	fs_list_dir_depth(0);
+	list_dirty = 0;
 }
 
 /* Is the entry "<cur_dir>/<name>" a folder? Uses stat first, then opendir. */
@@ -2187,7 +2193,7 @@ static void name_default(void)
 	char base[12], path[256];
 	for (int n = 1; n <= 99; n++) {
 		snprintf(base, sizeof base, "NEW%d", n);
-		snprintf(path, sizeof path, "%s/%s.TXT", cur_dir, base);
+		snprintf(path, sizeof path, "%s/%s.txt", cur_dir, base);
 		FILE *f = open_any(path, "rb");
 		if (f) {
 			fclose(f);
@@ -2219,7 +2225,7 @@ static void name_commit(void)
 		snprintf(status_msg, sizeof status_msg, "\xC3\xFB\xD7\xD6\xB2\xBB\xC4\xDC\xCE\xAA\xBF\xD5");
 		return;
 	}
-	snprintf(name, sizeof name, "%s.TXT", clean);
+	snprintf(name, sizeof name, "%s.txt", clean);
 	snprintf(path, sizeof path, "%s/%s", cur_dir, name);
 
 	if (name_rename) {
@@ -2334,8 +2340,8 @@ static void draw_name(void)
 		char const *tail = name_rename
 			? ""			/* an existing extension is kept as it is */
 			: (case_upper
-			   ? "\xB4\xF3\xD0\xB4 F1\xC7\xD0\xBB\xBB  \xD7\xD4\xB6\xAF\xBC\xD3 .TXT"
-			   : "\xD0\xA1\xD0\xB4 F1\xC7\xD0\xBB\xBB  \xD7\xD4\xB6\xAF\xBC\xD3 .TXT");
+			   ? "\xB4\xF3\xD0\xB4 F1\xC7\xD0\xBB\xBB  \xD7\xD4\xB6\xAF\xBC\xD3 .txt"
+			   : "\xD0\xA1\xD0\xB4 F1\xC7\xD0\xBB\xBB  \xD7\xD4\xB6\xAF\xBC\xD3 .txt");
 		if (tail[0])
 			draw_ui(2, y, tail, 0);
 		else
@@ -2820,7 +2826,8 @@ static char relist_name[NAME_MAX_L + 1];
 /* Re-select the file we just wrote (keeps paths in sync after a re-list). */
 static void fs_relist_keep(void)
 {
-	fs_list_dir();
+	if (list_dirty)
+		fs_list_dir();
 	for (int i = 0; i < name_count; i++) {
 		if (!strcmp(names[i], relist_name)) {
 			list_sel = i;
